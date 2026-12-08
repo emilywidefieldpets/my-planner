@@ -44,6 +44,17 @@
   .legend span { display: flex; align-items: center; gap: .4rem; }
   .legend i { width: .7rem; height: .7rem; border-radius: .2rem; display: inline-block; }
   .soon { font-size: 1rem; color: #A3AAB6; }
+  .chores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .chore { display: flex; align-items: center; gap: .8rem; min-height: 2.8rem; padding: .5rem .8rem; border: 0; border-radius: .7rem;
+           background: #1F3A3E; color: #F2F3F5; font-size: 1.1rem; text-align: left; }
+  .chore .box { width: 1.5rem; height: 1.5rem; border-radius: .45rem; border: .14rem solid #4FBFB5; flex: none;
+                display: flex; align-items: center; justify-content: center; color: #fff; font-size: 1rem; font-weight: 700; }
+  .chore .nm { flex: 1; min-width: 0; }
+  .chore .wh { font-size: .85rem; color: #A3AAB6; flex: none; }
+  .chore .wh.late { color: #FFB27A; font-weight: 600; }
+  .chore.ticked { background: #132226; }
+  .chore.ticked .box { background: #237A74; }
+  .chore.ticked .nm { text-decoration: line-through; color: #A3AAB6; }
   .ov { position: fixed; inset: 0; background: rgba(5,7,10,.72); display: none; align-items: center; justify-content: center; padding: 3rem 2rem; z-index: 10; }
   .ov.on { display: flex; }
   .sheet { background: #1C212B; border-radius: 1.4rem; padding: 2rem; width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 1rem; }
@@ -84,8 +95,9 @@
     <div class="title">
       <span class="ico" style="background:#237A74"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       <h2>Chores</h2>
+      <span class="muted" id="choresLeft" style="margin-left:auto"></span>
     </div>
-    <div class="soon">Coming next: your Home/Life chores from ClickUp.</div>
+    <div class="chores" id="chores"><div class="soon">Loading…</div></div>
   </section>
 
   <section class="card" style="background:#2B2114">
@@ -177,7 +189,40 @@
   }
   function closeRecipe() { document.getElementById('ov').classList.remove('on'); }
 
+  // Chores: a tick waits 4 seconds before it's sent to ClickUp, so a mistaken tap can be undone
+  const PENDING = {};
+  let CHORES = null;
+  function renderChores() {
+    const el = document.getElementById('chores');
+    if (CHORES === null) { el.innerHTML = '<div class="soon">Chores from ClickUp aren\u2019t connected yet.</div>'; return; }
+    const list = CHORES.filter(c => !c.gone);
+    document.getElementById('choresLeft').textContent = list.length ? (list.filter(c => !PENDING[c.id]).length + ' left') : '';
+    if (!list.length) { el.innerHTML = '<div class="soon">All done. Nice.</div>'; return; }
+    el.innerHTML = list.map(c =>
+      '<button class="chore' + (PENDING[c.id] ? ' ticked' : '') + '" onclick="tapChore(\'' + c.id + '\')">' +
+      '<span class="box">' + (PENDING[c.id] ? '✓' : '') + '</span><span class="nm">' + esc(c.name) + '</span>' +
+      (c.when ? '<span class="wh' + (c.when === 'Overdue' ? ' late' : '') + '">' + esc(c.when) + '</span>' : '') +
+      '</button>').join('');
+  }
+  function tapChore(id) {
+    if (PENDING[id]) { clearTimeout(PENDING[id]); delete PENDING[id]; renderChores(); return; }
+    PENDING[id] = setTimeout(() => sendDone(id), 4000);
+    renderChores();
+  }
+  function sendDone(id) {
+    fetch(API + '?k=' + encodeURIComponent(key()) + '&action=done&id=' + encodeURIComponent(id), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => {
+        delete PENDING[id];
+        if (res.ok) { const c = CHORES.find(x => x.id === id); if (c) c.gone = true; }
+        else showError('Couldn\u2019t tick that off in ClickUp');
+        renderChores();
+      })
+      .catch(() => { delete PENDING[id]; showError('Couldn\u2019t reach ClickUp'); renderChores(); });
+  }
+
   function render(data) {
+    if (!Object.keys(PENDING).length) { CHORES = data.chores === undefined ? null : data.chores; renderChores(); }
     DAYS = data.days || [];
     document.getElementById('err').textContent = '';
     document.getElementById('date').textContent = data.today;
