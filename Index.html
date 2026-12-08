@@ -220,11 +220,29 @@
     border: 0; border-radius: 22px; background: #1B2340; color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 4px 14px rgba(27,35,64,.3); }
   .undo small { font-weight: 500; opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); background: #1B2340; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90vw; }
+  /* Today: one glance, order set for you */
+  .tday { padding: 16px 20px; display: flex; flex-direction: column; gap: 18px; }
+  .tlab { font-size: 12px; font-weight: 700; letter-spacing: .02em; color: #6B7090; margin: 0 0 6px; }
+  .tnow { border-radius: 18px; padding: 18px; }
+  .tnow h2 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.25; }
+  .tnow p { margin: 4px 0 0; font-size: 14px; font-weight: 600; }
+  .tnow .acts { margin-top: 14px; }
+  .tnow .acts button { min-height: 52px; }
+  .tlist { list-style: none; margin: 0; padding: 0; }
+  .tlist li { display: flex; gap: 12px; align-items: baseline; padding: 11px 2px; border-bottom: 1px solid #EEF0F6; font-size: 15px; color: #1B2340; }
+  .tlist li:last-child { border-bottom: 0; }
+  .tlist .tm { flex: none; width: 46px; font-size: 13px; font-weight: 600; color: #6B7090; }
+  .tlist .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; align-self: center; }
+  .tlist .tev { color: #4A5070; }
+  .tmore { font-size: 13px; color: #6B7090; margin: 6px 0 0; }
+  .tup { font-size: 14px; color: #4A5070; margin: 0; line-height: 1.7; }
+  .tdone { text-align: center; padding: 28px 12px; border-radius: 18px; background: #EEF8F2; color: #0F5132; font-weight: 700; font-size: 17px; }
 </style>
 </head>
 <body>
 <div class="wrap" id="app"><main><p class="empty">Loading your planner…</p></main></div>
 <nav><div class="in">
+  <button data-act="view" data-v="today" id="nav-today">Today</button>
   <button data-act="view" data-v="plan" id="nav-plan">Plan</button>
   <button data-act="view" data-v="board" id="nav-board">Board</button>
   <button data-act="view" data-v="list" id="nav-list">List</button>
@@ -275,6 +293,7 @@ try {
   const saved = JSON.parse(localStorage.getItem('planner.prefs') || '{}');
   ['view', 'mode', 'scale', 'stream', 'bopen'].forEach(k => { if (saved[k]) S[k] = saved[k]; });
 } catch (e) {}
+S.view = 'today'; // the planner always opens on Today
 function remember() { try { localStorage.setItem('planner.prefs', JSON.stringify({ view: S.view, mode: S.mode, scale: S.scale, stream: S.stream, bopen: S.bopen })); } catch (e) {} }
 
 /* ================= helpers ================= */
@@ -790,6 +809,78 @@ function lenText(m) { m = parseInt(m, 10) || 30; return m < 60 ? m + ' min' : (m
 function ordinal(n) { n = parseInt(n, 10); const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return s[(v - 20) % 10] || s[v] || s[0]; }
 
 /* ================= render ================= */
+/* ================= TODAY: what needs doing, in a set order ================= */
+const minsNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+/* task order when no time is set: hard deadlines first, then nearest deadline, then oldest */
+function todayRank(a, b) {
+  const hd = (t) => t.hard === 'yes' && isDay(t.deadline) ? t.deadline : '9999';
+  const dl = (t) => isDay(t.deadline) ? t.deadline : '9999';
+  if (hd(a) !== hd(b)) return hd(a) < hd(b) ? -1 : 1;
+  if (dl(a) !== dl(b)) return dl(a) < dl(b) ? -1 : 1;
+  const du = (t) => isDay(t.due) ? t.due : '9999';
+  if (du(a) !== du(b)) return du(a) < du(b) ? -1 : 1;
+  return a.title.localeCompare(b.title);
+}
+function todayPlan() {
+  const t0 = today(), now = minsNow();
+  ensureWeek(mondayOf(t0));
+  const evs = eventsOn(t0).filter(e => !e.allDay && !isOff(e) && calOf(e.calId).mode !== 'Info').map(e => {
+    const s = new Date(e.start), f = new Date(e.end);
+    return { kind: 'ev', title: e.title, start: s.getHours() * 60 + s.getMinutes(), end: f.getHours() * 60 + f.getMinutes(), colour: calOf(e.calId).colour };
+  }).filter(e => e.end > now).sort((a, b) => a.start - b.start);
+  const due = tasks().filter(t => live(t) && t.stream && streamIn(t.stream) && !waiting(t) && isDay(t.due) && t.due <= t0);
+  const timed = due.filter(t => t.due === t0 && tStart(t) >= 0).sort((a, b) => tStart(a) - tStart(b));
+  const untimed = due.filter(t => timed.indexOf(t) < 0).sort(todayRank);
+  const queue = timed.concat(untimed); // the order you do things in
+  const meeting = evs.find(e => e.start <= now && e.end > now) || null;
+  return { evs, queue, meeting };
+}
+function todayView() {
+  const t0 = today(), P = todayPlan();
+  const next = P.queue[0], rest = P.queue.slice(1);
+  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl"><button class="hbtn" data-act="addmenu">+ Add</button></div></div>' +
+    '<div class="ttl"><h1>' + esc(fmt(t0, { weekday: 'long', day: 'numeric', month: 'long' })) + '</h1></div></header><main class="tday">';
+
+  if (P.meeting) {
+    h += '<section><p class="tlab">Now</p><div class="tnow" style="background:' + wash(P.meeting.colour, .16) + ';color:#1B2340"><h2>' + esc(P.meeting.title) + '</h2><p>Until ' + hhmm(P.meeting.end) + '</p></div></section>';
+  }
+  if (next) {
+    const s = sOf(next.stream), st = tStart(next), late = next.due < t0;
+    const when = st >= 0 && next.due === t0 ? hhmm(st) + '–' + hhmm(st + tLen(next)) : lenText(next.mins);
+    h += '<section><p class="tlab">' + (P.meeting ? 'After that' : 'Now') + '</p><div class="tnow" style="background:' + s.tint + ';color:' + s.dark + '">' +
+      '<h2>' + esc(next.title) + '</h2><p>' + esc(when) + (next.group ? ' · ' + esc(next.group) : '') + (late ? ' · carried over' : '') + '</p>' +
+      '<div class="acts"><button class="save" style="background:' + s.dark + '" data-act="tdone" data-id="' + esc(next.id) + '">Done</button>' +
+      '<button class="cancel" data-act="tlater" data-id="' + esc(next.id) + '">Not today</button></div></div></section>';
+  } else if (!P.meeting) {
+    h += '<div class="tdone">Nothing left for today.</div>';
+  }
+
+  /* then: fixed meetings and timed tasks by the clock, then everything else in order */
+  const rows = P.evs.filter(e => e !== P.meeting).map(e => ({ at: e.start, html: '<span class="tm">' + hhmm(e.start) + '</span><span class="dot" style="background:' + e.colour + '"></span><span class="tev">' + esc(e.title) + '</span>' }))
+    .concat(rest.filter(t => t.due === t0 && tStart(t) >= 0).map(t => ({ at: tStart(t), html: '<span class="tm">' + hhmm(tStart(t)) + '</span><span class="dot" style="background:' + sOf(t.stream).c + '"></span><span>' + esc(t.title) + '</span>' })))
+    .sort((a, b) => a.at - b.at)
+    .concat(rest.filter(t => !(t.due === t0 && tStart(t) >= 0)).map(t => ({ html: '<span class="tm"></span><span class="dot" style="background:' + sOf(t.stream).c + '"></span><span>' + esc(t.title) + '</span>' })));
+  if (rows.length) {
+    const shown = rows.slice(0, 6);
+    h += '<section><p class="tlab">Then</p><ul class="tlist">' + shown.map(r => '<li>' + r.html + '</li>').join('') + '</ul>' +
+      (rows.length > shown.length ? '<p class="tmore">+ ' + (rows.length - shown.length) + ' more after these</p>' : '') + '</section>';
+  }
+
+  /* coming up: deadlines in the next week, one line each */
+  const soon = tasks().filter(t => live(t) && t.stream && streamIn(t.stream) && isDay(t.deadline) && t.deadline > t0 && t.deadline <= addDays(t0, 7))
+    .sort((a, b) => (a.deadline < b.deadline ? -1 : 1)).slice(0, 4);
+  if (soon.length) {
+    h += '<section><p class="tlab">Coming up</p><p class="tup">' + soon.map(t => esc(fmt(t.deadline, { weekday: 'short' })) + ': ' + esc(t.title)).join('<br>') + '</p></section>';
+  }
+  return h + '</main>';
+}
+/* next day this task can go to: work tasks skip the weekend */
+function nextDayFor(t) {
+  let d = addDays(today(), 1);
+  if (sOf(t.stream) && sOf(t.stream).work) while ([0, 6].indexOf(parseDay(d).getDay()) >= 0) d = addDays(d, 1);
+  return d;
+}
+
 function render() {
   const wide = S.view === 'plan' && S.scale === 'week';
   $('app').className = 'wrap' + (wide ? ' wide' : '') + ' m-' + S.mode;
@@ -804,7 +895,7 @@ function render() {
       if (y > 0) window.scrollTo(0, y);
     } else if (!now) S.scrolledKey = key;
   }
-  const views = { plan: planView, board: boardView, list: listView, inbox: inboxView, routines: routinesView };
+  const views = { today: todayView, plan: planView, board: boardView, list: listView, inbox: inboxView, routines: routinesView };
   $('app').innerHTML = (views[S.view] || planView)();
   const n = tasks().filter(t => !t.stream && live(t)).length;
   $('nav-inbox').innerHTML = 'Inbox' + (n ? '<span class="badge">' + n + '</span>' : '');
@@ -1097,6 +1188,13 @@ document.addEventListener('click', e => {
     case 'scale': S.scale = el.dataset.s; remember(); render(); break;
     case 'shift': S.sel = addDays(S.sel, (S.scale === 'day' ? 1 : 7) * Number(el.dataset.n)); render(); break;
     case 'gotoday': S.sel = today(); render(); break;
+    case 'tdone': if (task) patch(id, { status: 'done' }); break;
+    case 'tlater': if (task) {
+      const d = nextDayFor(task), chk = planCheck(task, d);
+      if (chk.block) { toast(chk.msg + ', so it stays today'); break; }
+      patch(id, { due: d, time: '' }, 'Move ' + short(task) + ' to ' + fmt(d, { weekday: 'short' }));
+      if (chk.msg) toast(chk.msg);
+    } break;
     case 'undo': undo(); break;
     case 'showlater': S.showLater = !S.showLater; render(); break;
     case 'addmenu':
