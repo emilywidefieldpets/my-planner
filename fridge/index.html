@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
-  /* Everything is sized in rem, and 1rem = 1/54 of the screen width (20px on a 1080px screen) */
-  html { font-size: calc(100vw / 54); }
+  /* Everything is sized in rem: 1rem = 20px on a 1080×1920 screen, scaled to fit whatever screen it is on */
+  html { font-size: min(calc(100vw / 54), calc(100vh / 96)); }
   * { box-sizing: border-box; }
   body { margin: 0; background: #0F131B; color: #F2F3F5; font-family: Inter, system-ui, sans-serif;
          height: 100vh; overflow: hidden; -webkit-user-select: none; user-select: none; }
