@@ -36,7 +36,7 @@
   .dow { font-size: .9rem; font-weight: 600; color: #C9CED8; }
   .num { font-size: 1.6rem; font-weight: 700; }
   .meal { border: 0; border-radius: .6rem; background: #237A74; color: #FFFFFF; padding: .45rem .4rem; font-size: .85rem; font-weight: 600;
-          line-height: 1.25; min-height: 3.6rem; text-align: left; overflow-wrap: break-word; hyphens: auto; }
+          line-height: 1.2; min-height: 2.6rem; text-align: left; overflow-wrap: break-word; hyphens: auto; }
   .meal.empty { background: rgba(255,255,255,0.06) !important; color: #A3AAB6; font-weight: 500; }
   .ev { border-radius: .5rem; padding: .4rem; font-size: .85rem; line-height: 1.3; color: #F2F3F5; overflow-wrap: break-word; hyphens: auto; }
   .ev .t { font-weight: 700; }
@@ -44,6 +44,21 @@
   .legend span { display: flex; align-items: center; gap: .4rem; }
   .legend i { width: .7rem; height: .7rem; border-radius: .2rem; display: inline-block; }
   .soon { font-size: 1rem; color: #A3AAB6; }
+  /* Hourly week view */
+  .cal { flex: 1; min-height: 0; display: grid; grid-template-columns: 2.6rem repeat(7, minmax(0, 1fr)); grid-template-rows: auto auto auto 1fr; column-gap: .35rem; row-gap: .35rem; }
+  .cal .hd { display: flex; flex-direction: column; align-items: center; padding: .3rem 0; border-radius: .6rem; background: #222C48; }
+  .cal .hd.today { background: #4A3B12; }
+  .cal .alld { display: flex; flex-direction: column; gap: .25rem; min-width: 0; }
+  .cal .ad { border-radius: .4rem; padding: .2rem .35rem; font-size: .75rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cal .lbl { font-size: .7rem; color: #A3AAB6; align-self: center; text-align: right; padding-right: .2rem; }
+  .hours { position: relative; min-height: 0; }
+  .hours .h { position: absolute; right: .25rem; font-size: .7rem; color: #A3AAB6; transform: translateY(-50%); }
+  .col { position: relative; min-height: 0; background: #222C48; border-radius: .6rem; overflow: hidden; }
+  .col.today { background: #3A3118; }
+  .col .line { position: absolute; left: 0; right: 0; height: 0; border-top: .05rem solid rgba(255,255,255,.07); }
+  .col .now { position: absolute; left: 0; right: 0; height: 0; border-top: .12rem solid #FF7A6B; z-index: 2; }
+  .blk { position: absolute; border-radius: .35rem; padding: .15rem .3rem; font-size: .72rem; line-height: 1.2; overflow: hidden; color: #F2F3F5; }
+  .blk .t { font-weight: 700; }
   .chores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
   .chore { display: flex; align-items: center; gap: .8rem; min-height: 2.8rem; padding: .5rem .8rem; border: 0; border-radius: .7rem;
            background: #1F3A3E; color: #F2F3F5; font-size: 1.1rem; text-align: left; }
@@ -101,7 +116,7 @@
       </div>
       <span class="muted">Tap a meal for the recipe</span>
     </div>
-    <div class="grid" id="grid"></div>
+    <div class="cal" id="grid"></div>
     <div class="legend" id="legend"></div>
   </section>
 
@@ -317,6 +332,59 @@
   function openStock() { document.getElementById('sov').classList.add('on'); clearTimeout(window._st); window._st = setTimeout(closeStock, 10 * 60 * 1000); }
   function closeStock() { document.getElementById('sov').classList.remove('on'); }
 
+  // Hourly view: 07:00–22:00. Earlier or later events go in the all-day row with their time.
+  const H0 = 7, H1 = 22;
+  const mins = t => { const p = String(t).split(':'); return Number(p[0]) * 60 + Number(p[1] || 0); };
+  function calendarHtml(days) {
+    const span = (H1 - H0) * 60;
+    let h = '<div></div>' + days.map(d => '<div class="hd' + (d.isToday ? ' today' : '') + '"><span class="dow">' + esc(d.dow) +
+      '</span><span class="num grot">' + esc(d.num) + '</span></div>').join('');
+    // Meals
+    h += '<div class="lbl">Tea</div>' + days.map((d, i) => d.meal
+      ? '<button class="meal" onclick="openRecipe(' + i + ')">' + esc(d.meal) + '</button>'
+      : '<button class="meal empty">–</button>').join('');
+    // All-day row (plus anything outside the hours shown)
+    const timed = days.map(d => d.events.filter(e => !e.allDay && mins(e.end || e.time) > H0 * 60 && mins(e.time) < H1 * 60));
+    const allday = days.map((d, i) => d.events.filter(e => timed[i].indexOf(e) < 0));
+    const anyAll = allday.some(a => a.length);
+    h += '<div class="lbl">' + (anyAll ? 'All day' : '') + '</div>' + allday.map(a => '<div class="alld">' + a.map(e =>
+      '<div class="ad" style="background:' + tint(e.colour, 0.4) + '">' + (e.allDay ? '' : '<b>' + esc(e.time) + '</b> ') + esc(e.title) + '</div>').join('') + '</div>').join('');
+    // Hours
+    let hrs = '<div class="hours">';
+    for (let x = H0 + 1; x < H1; x++) hrs += '<span class="h" style="top:' + ((x - H0) * 60 / span * 100) + '%">' + String(x).padStart(2, '0') + '</span>';
+    h += hrs + '</div>';
+    const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+    h += days.map((d, i) => {
+      let c = '<div class="col' + (d.isToday ? ' today' : '') + '">';
+      for (let x = H0 + 1; x < H1; x++) c += '<div class="line" style="top:' + ((x - H0) * 60 / span * 100) + '%"></div>';
+      if (d.isToday && nowM > H0 * 60 && nowM < H1 * 60) c += '<div class="now" style="top:' + ((nowM - H0 * 60) / span * 100) + '%"></div>';
+      // Side by side when events overlap
+      const evs = timed[i].map(e => {
+        const st = Math.max(mins(e.time), H0 * 60);
+        const en = Math.min(Math.max(mins(e.end || e.time) || st + 60, st + 30), H1 * 60);
+        return { e: e, st: st, en: en };
+      }).sort((a, b) => a.st - b.st || b.en - a.en);
+      let group = [], groupEnd = -1;
+      const flush = () => {
+        const lanes = [];
+        group.forEach(g => { let l = lanes.findIndex(end => end <= g.st); if (l < 0) { l = lanes.length; lanes.push(0); } lanes[l] = g.en; g.lane = l; });
+        group.forEach(g => { g.lanes = lanes.length; });
+        group = []; groupEnd = -1;
+      };
+      evs.forEach(g => { if (group.length && g.st >= groupEnd) flush(); group.push(g); groupEnd = Math.max(groupEnd, g.en); });
+      flush();
+      evs.forEach(g => {
+        const top = (g.st - H0 * 60) / span * 100, ht = (g.en - g.st) / span * 100;
+        const w = 100 / g.lanes;
+        c += '<div class="blk" style="top:' + top + '%;height:' + ht + '%;left:calc(' + (g.lane * w) + '% + .1rem);width:calc(' + w + '% - .2rem);' +
+          'background:' + tint(g.e.colour, 0.45) + ';box-shadow:inset 0 0 0 .06rem ' + tint(g.e.colour, 0.8) + '">' +
+          '<div class="t">' + esc(g.e.time) + '</div><div>' + esc(g.e.title) + '</div></div>';
+      });
+      return c + '</div>';
+    }).join('');
+    return h;
+  }
+
   function render(data) {
     if (!STOCK_BUSY) { STOCK = data.stock === undefined ? null : data.stock; renderStock(); }
     if (!Object.keys(PENDING).length) { CHORES = data.chores === undefined ? null : data.chores; renderChores(); }
@@ -328,16 +396,7 @@
       '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#7FB8F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[w.kind] || ICONS.cloud) + '</svg>' +
       '<span><strong>' + w.temp + '°</strong> ' + esc(w.text) + ' · ' + w.hi + '° / ' + w.lo + '°</span>' : '';
 
-    document.getElementById('grid').innerHTML = data.days.map((d, i) => {
-      const meal = d.meal
-        ? '<button class="meal" onclick="openRecipe(' + i + ')">' + esc(d.meal) + '</button>'
-        : '<button class="meal empty">No meal planned</button>';
-      const evs = d.events.map(e =>
-        '<div class="ev" style="background:' + tint(e.colour, 0.35) + ';box-shadow:inset 0 0 0 1px ' + tint(e.colour, 0.6) + '">' +
-        '<div class="t">' + esc(e.time) + '</div><div>' + esc(e.title) + '</div></div>').join('');
-      return '<div class="day' + (d.isToday ? ' today' : '') + '"><div class="dh"><span class="dow">' + esc(d.dow) +
-        '</span><span class="num grot">' + esc(d.num) + '</span></div>' + meal + evs + '</div>';
-    }).join('');
+    document.getElementById('grid').innerHTML = calendarHtml(data.days);
 
     document.getElementById('legend').innerHTML = data.legend.map(l =>
       '<span><i style="background:' + l.colour + '"></i>' + esc(l.label) + '</span>').join('');
