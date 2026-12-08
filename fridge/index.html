@@ -256,9 +256,11 @@
   function stockRow(it, cls) {
     return '<div class="' + cls + '"><span class="nm">' + esc(it.name) + (it.unit && cls === 'srow' ? ' <span class="u">' + esc(it.unit) + '</span>' : '') + '</span>' +
       '<div class="ctl"><button class="pm" aria-label="One fewer ' + esc(it.name) + '" onclick="bump(' + it.row + ',-1)">−</button>' +
-      '<span class="cnt' + (it.count ? '' : ' zero') + '">' + it.count + '</span>' +
+      '<span class="cnt' + (it.count > 0 ? '' : ' zero') + '">' + fmtCount(it.count) + '</span>' +
       '<button class="pm" aria-label="One more ' + esc(it.name) + '" onclick="bump(' + it.row + ',1)">+</button></div></div>';
   }
+  // Part-used packs (e.g. 4 of 6 rashers) show to one decimal place
+  function fmtCount(c) { return Number.isInteger(c) ? String(c) : (Math.round(c * 10) / 10).toFixed(1); }
   function renderStock() {
     const t = document.getElementById('tiles');
     if (STOCK === null) { t.innerHTML = '<div class="soon">Stock isn\u2019t connected yet.</div>'; return; }
@@ -268,8 +270,8 @@
   }
   function bump(row, delta) {
     const it = STOCK && STOCK.find(x => x.row === row);
-    if (!it || it.count + delta < 0) return;
-    it.count += delta; renderStock();
+    if (!it || (delta < 0 && it.count <= 0)) return;
+    it.count = Math.max(0, Math.round((it.count + delta) * 100) / 100); renderStock();
     STOCK_BUSY++;
     fetch(API + '?k=' + encodeURIComponent(key()) + '&action=stock&row=' + row + '&delta=' + delta, { cache: 'no-store' })
       .then(r => r.json())
