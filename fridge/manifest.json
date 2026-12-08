@@ -1,0 +1,10 @@
+{
+  "name": "Fridge planner",
+  "short_name": "Planner",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#0F131B",
+  "theme_color": "#0F131B"
+}

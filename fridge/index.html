@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#0F131B">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
 <title>Fridge planner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
@@ -439,6 +442,16 @@
 
   // Show the last good data straight away while the fresh copy loads
   try { const last = localStorage.getItem('fridgeLast'); if (last) render(JSON.parse(last)); } catch (e) {}
+
+  // Full screen: browsers only allow it after a tap, so the first tap anywhere hides the browser bar
+  function goFull() {
+    const el = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) { try { const p = req.call(el, { navigationUI: 'hide' }); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  }
+  document.addEventListener('pointerdown', goFull, true);
+  document.addEventListener('touchstart', goFull, { capture: true, passive: true });
 
   tick(); setInterval(tick, 10000);
   load(); setInterval(load, 5 * 60 * 1000);
