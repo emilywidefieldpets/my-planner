@@ -55,6 +55,20 @@
   .chore.ticked { background: #132226; }
   .chore.ticked .box { background: #237A74; }
   .chore.ticked .nm { text-decoration: line-through; color: #A3AAB6; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+  .tile { background: #3A2D1C; border-radius: .8rem; padding: .7rem; display: flex; flex-direction: column; gap: .5rem; justify-content: space-between; }
+  .tile .nm { font-size: 1rem; font-weight: 600; line-height: 1.25; }
+  .ctl { display: flex; align-items: center; justify-content: space-between; gap: .3rem; }
+  .pm { width: 2.6rem; height: 2.6rem; border: .08rem solid #6A5230; border-radius: .6rem; background: #2B2114; color: #F2F3F5; font-size: 1.4rem; flex: none; }
+  .cnt { font-family: 'Space Grotesk', sans-serif; font-size: 1.6rem; font-weight: 700; text-align: center; min-width: 2rem; }
+  .cnt.zero { color: #FFB27A; }
+  .allbtn { min-height: 2.8rem; border: .08rem solid #6A5230; border-radius: .7rem; background: #3A2D1C; color: #F2F3F5; font-size: 1.05rem; font-weight: 600; }
+  .srow { display: flex; align-items: center; gap: .7rem; padding: .5rem 0; border-bottom: .05rem solid #4A3A22; flex: none; }
+  .srow .nm { flex: 1; min-width: 0; font-size: 1.15rem; font-weight: 600; }
+  .srow .u { font-size: .85rem; color: #E8D9BF; font-weight: 400; }
+  .addrow { display: flex; gap: .6rem; }
+  .addrow input { flex: 1; min-width: 0; min-height: 2.8rem; border-radius: .7rem; border: .08rem solid #6A5230; background: #1E1710; color: #F2F3F5; font-size: 1.1rem; padding: 0 .8rem; font-family: inherit; }
+  .addrow button { min-height: 2.8rem; border: 0; border-radius: .7rem; background: #B8741A; color: #fff; font-size: 1.05rem; font-weight: 600; padding: 0 1.2rem; }
   .ov { position: fixed; inset: 0; background: rgba(5,7,10,.72); display: none; align-items: center; justify-content: center; padding: 3rem 2rem; z-index: 10; }
   .ov.on { display: flex; }
   .sheet { background: #1C212B; border-radius: 1.4rem; padding: 2rem; width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 1rem; }
@@ -111,10 +125,25 @@
         Shopping list
       </a>
     </div>
-    <div class="soon">Coming later: stock counts you can update from here.</div>
+    <div class="tiles" id="tiles"><div class="soon">Loading…</div></div>
+    <button class="allbtn" id="allBtn" onclick="openStock()">See all stock</button>
   </section>
 </div>
 <div class="err" id="err"></div>
+<div class="ov" id="sov" onclick="if (event.target === this) closeStock()">
+  <div class="sheet" style="background:#2B2114;height:100%">
+    <div class="sheet-head">
+      <div><div class="muted" style="color:#E8D9BF">Tap + or − to keep the counts right</div><h2>All stock</h2></div>
+      <button class="x" style="background:#3A2D1C" onclick="closeStock()" aria-label="Close stock">×</button>
+    </div>
+    <div class="sheet-body" id="sBody" style="flex:1;min-height:0"></div>
+    <div class="addrow">
+      <label for="newItem" style="position:absolute;left:-9999px">New item</label>
+      <input id="newItem" placeholder="Track another item…" maxlength="60">
+      <button onclick="addItem()">Add</button>
+    </div>
+  </div>
+</div>
 <div class="ov" id="ov" onclick="if (event.target === this) closeRecipe()">
   <div class="sheet">
     <div class="sheet-head">
@@ -221,7 +250,48 @@
       .catch(() => { delete PENDING[id]; showError('Couldn\u2019t reach ClickUp'); renderChores(); });
   }
 
+  // Stock: + / − show straight away, then save to the Fridge stock sheet
+  let STOCK = null;
+  let STOCK_BUSY = 0;
+  function stockRow(it, cls) {
+    return '<div class="' + cls + '"><span class="nm">' + esc(it.name) + (it.unit && cls === 'srow' ? ' <span class="u">' + esc(it.unit) + '</span>' : '') + '</span>' +
+      '<div class="ctl"><button class="pm" aria-label="One fewer ' + esc(it.name) + '" onclick="bump(' + it.row + ',-1)">−</button>' +
+      '<span class="cnt' + (it.count ? '' : ' zero') + '">' + it.count + '</span>' +
+      '<button class="pm" aria-label="One more ' + esc(it.name) + '" onclick="bump(' + it.row + ',1)">+</button></div></div>';
+  }
+  function renderStock() {
+    const t = document.getElementById('tiles');
+    if (STOCK === null) { t.innerHTML = '<div class="soon">Stock isn\u2019t connected yet.</div>'; return; }
+    t.innerHTML = STOCK.slice(0, 8).map(it => stockRow(it, 'tile')).join('') || '<div class="soon">No items yet.</div>';
+    document.getElementById('allBtn').textContent = 'See all stock (' + STOCK.length + ')';
+    document.getElementById('sBody').innerHTML = STOCK.map(it => stockRow(it, 'srow')).join('');
+  }
+  function bump(row, delta) {
+    const it = STOCK && STOCK.find(x => x.row === row);
+    if (!it || it.count + delta < 0) return;
+    it.count += delta; renderStock();
+    STOCK_BUSY++;
+    fetch(API + '?k=' + encodeURIComponent(key()) + '&action=stock&row=' + row + '&delta=' + delta, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => { if (!res.ok) showError('Couldn\u2019t save that count'); })
+      .catch(() => showError('Couldn\u2019t save that count'))
+      .finally(() => { STOCK_BUSY--; });
+  }
+  function addItem() {
+    const inp = document.getElementById('newItem');
+    const name = inp.value.trim();
+    if (!name) return;
+    inp.value = '';
+    fetch(API + '?k=' + encodeURIComponent(key()) + '&action=additem&name=' + encodeURIComponent(name), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => { if (res.ok) { STOCK = res.stock; renderStock(); } else showError('Couldn\u2019t add that item'); })
+      .catch(() => showError('Couldn\u2019t add that item'));
+  }
+  function openStock() { document.getElementById('sov').classList.add('on'); clearTimeout(window._st); window._st = setTimeout(closeStock, 10 * 60 * 1000); }
+  function closeStock() { document.getElementById('sov').classList.remove('on'); }
+
   function render(data) {
+    if (!STOCK_BUSY) { STOCK = data.stock === undefined ? null : data.stock; renderStock(); }
     if (!Object.keys(PENDING).length) { CHORES = data.chores === undefined ? null : data.chores; renderChores(); }
     DAYS = data.days || [];
     document.getElementById('err').textContent = '';
