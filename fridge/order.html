@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0F131B">
+<title>Shopping order</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0F131B; color: #F2F3F5; font-family: Inter, system-ui, sans-serif; font-size: 16px; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 20px 16px 120px; display: flex; flex-direction: column; gap: 16px; }
+  h1 { font-family: 'Space Grotesk', sans-serif; margin: 0; font-size: 28px; }
+  .muted { color: #A3AAB6; font-size: 14px; }
+  .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .chip { flex: none; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #3A4150; background: #1C212B; color: #F2F3F5; font-size: 15px; font-weight: 600; font-family: inherit; }
+  .chip.on { background: #FFD27A; color: #241A08; border-color: #FFD27A; }
+  .warn { background: #3A2D1C; color: #FFE2B0; border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+  .list { background: #2B2114; border-radius: 16px; padding: 4px 14px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-bottom: 1px solid #4A3A22; }
+  .row:last-child { border-bottom: 0; }
+  .info { flex: 1; min-width: 0; }
+  .nm { font-weight: 600; }
+  .sub { font-size: 13px; color: #E8D9BF; margin-top: 2px; }
+  .pm { width: 40px; height: 40px; border-radius: 10px; border: 1px solid #6A5230; background: #3A2D1C; color: #F2F3F5; font-size: 22px; font-family: inherit; flex: none; }
+  .q { width: 34px; text-align: center; font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700; }
+  .q.zero { color: #6B7180; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #0F131B; border-top: 1px solid #232935; }
+  .bar button { width: 100%; max-width: 640px; display: block; margin: 0 auto; min-height: 52px; border: 0; border-radius: 14px; background: #B8741A; color: #fff; font-size: 17px; font-weight: 700; font-family: inherit; }
+  .msg { text-align: center; color: #FFC46B; font-size: 14px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Shopping order</h1>
+    <div class="muted">Pick the delivery day. Order = what's needed until then and for the week after, minus what's left.</div>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div id="warn"></div>
+  <div class="list" id="list"><div class="row"><span class="muted">Loading…</span></div></div>
+  <div class="msg" id="msg"></div>
+</div>
+<div class="bar"><button id="save" onclick="save()">Save as this week's order</button></div>
+
+<script>
+  const API = 'https://script.google.com/macros/s/AKfycbyd1uUYRT85XRp2fp1ZceWtuiH_8IVds31IJL2f_El4-kMbVoXDp2SGEHDo4SehHg/exec';
+  function key() {
+    const fromUrl = new URLSearchParams(location.search).get('k');
+    try { if (fromUrl) localStorage.setItem('fridgeKey', fromUrl); return fromUrl || localStorage.getItem('fridgeKey') || ''; }
+    catch (e) { return fromUrl || ''; }
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function fmt(n) { return Number.isInteger(n) ? String(n) : n.toFixed(1); }
+  function iso(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function msg(t) { document.getElementById('msg').textContent = t || ''; }
+
+  let ITEMS = [];
+  let DELIVERY = '';
+  try { DELIVERY = localStorage.getItem('deliveryDay') || ''; } catch (e) {}
+
+  function chips() {
+    const el = document.getElementById('chips');
+    const days = [];
+    for (let i = 1; i <= 9; i++) { const d = new Date(); d.setDate(d.getDate() + i); days.push(d); }
+    // Remember the weekday picked last time, not the exact date
+    if (!DELIVERY || DELIVERY <= iso(new Date())) {
+      let wd = null; try { wd = localStorage.getItem('deliveryWeekday'); } catch (e) {}
+      const match = wd !== null ? days.find(d => String(d.getDay()) === wd) : null;
+      DELIVERY = iso(match || days[0]);
+    }
+    el.innerHTML = days.map(d => {
+      const k = iso(d);
+      const label = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric' });
+      return '<button class="chip' + (k === DELIVERY ? ' on' : '') + '" onclick="pick(\'' + k + '\',' + d.getDay() + ')">' + label + '</button>';
+    }).join('');
+  }
+  function pick(k, wd) {
+    DELIVERY = k;
+    try { localStorage.setItem('deliveryDay', k); localStorage.setItem('deliveryWeekday', String(wd)); } catch (e) {}
+    chips(); load();
+  }
+
+  function render() {
+    document.getElementById('list').innerHTML = ITEMS.map((it, i) =>
+      '<div class="row"><div class="info"><div class="nm">' + esc(it.name) + (it.unit ? ' <span class="muted">' + esc(it.unit) + '</span>' : '') + '</div>' +
+      '<div class="sub">' + fmt(it.left) + ' left · ' + fmt(it.before + it.week) + ' needed</div></div>' +
+      '<button class="pm" aria-label="One fewer ' + esc(it.name) + '" onclick="adj(' + i + ',-1)">−</button>' +
+      '<span class="q' + (it.qty ? '' : ' zero') + '">' + it.qty + '</span>' +
+      '<button class="pm" aria-label="One more ' + esc(it.name) + '" onclick="adj(' + i + ',1)">+</button></div>').join('');
+    const total = ITEMS.filter(x => x.qty > 0).length;
+    document.getElementById('save').textContent = total ? 'Save order (' + total + ' item' + (total > 1 ? 's' : '') + ')' : 'Save order';
+  }
+  function adj(i, d) { ITEMS[i].qty = Math.max(0, ITEMS[i].qty + d); render(); }
+
+  function load() {
+    const k = key();
+    if (!k) { msg('Open this page once with ?k=your-secret-word on the end'); return; }
+    msg('');
+    document.getElementById('list').innerHTML = '<div class="row"><span class="muted">Working it out…</span></div>';
+    fetch(API + '?k=' + encodeURIComponent(k) + '&action=order&delivery=' + DELIVERY, { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => {
+        if (res.error === 'bad-key') { msg('The secret word doesn’t match'); return; }
+        if (!res.ok) { msg('Couldn’t work out the order'); return; }
+        ITEMS = res.items.map(it => Object.assign(it, { qty: it.order }));
+        document.getElementById('warn').innerHTML = res.unplanned.length
+          ? '<div class="warn">No meal plan yet for ' + esc(res.unplanned.join(', ')) + ', so those days aren’t counted.</div>' : '';
+        render();
+      })
+      .catch(() => msg('Couldn’t reach the planner'));
+  }
+
+  function save() {
+    const data = {};
+    ITEMS.forEach(it => { data[it.row] = it.qty; });
+    msg('Saving…');
+    fetch(API + '?k=' + encodeURIComponent(key()) + '&action=saveorder&data=' + encodeURIComponent(JSON.stringify(data)), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => msg(res.ok ? 'Saved. Tap "Delivery arrived" on the fridge when it comes.' : 'Couldn’t save the order'))
+      .catch(() => msg('Couldn’t save the order'));
+  }
+
+  chips(); load();
+</script>
+</body>
+</html>

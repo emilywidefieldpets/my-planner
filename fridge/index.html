@@ -126,7 +126,10 @@
       </a>
     </div>
     <div class="tiles" id="tiles"><div class="soon">Loading…</div></div>
-    <button class="allbtn" id="allBtn" onclick="openStock()">See all stock</button>
+    <div style="display:flex;gap:.6rem">
+      <button class="allbtn" id="allBtn" style="flex:1" onclick="openStock()">See all stock</button>
+      <button class="allbtn" id="delBtn" style="flex:1;display:none;background:#B8741A;border-color:#B8741A" onclick="tapDelivery()">Delivery arrived</button>
+    </div>
   </section>
 </div>
 <div class="err" id="err"></div>
@@ -267,6 +270,28 @@
     t.innerHTML = STOCK.slice(0, 8).map(it => stockRow(it, 'tile')).join('') || '<div class="soon">No items yet.</div>';
     document.getElementById('allBtn').textContent = 'See all stock (' + STOCK.length + ')';
     document.getElementById('sBody').innerHTML = STOCK.map(it => stockRow(it, 'srow')).join('');
+    const onOrder = STOCK.filter(x => x.onOrder > 0).length;
+    const d = document.getElementById('delBtn');
+    d.style.display = onOrder ? '' : 'none';
+    if (!DELIVERY_ARMED) d.textContent = 'Delivery arrived (' + onOrder + ' item' + (onOrder > 1 ? 's' : '') + ')';
+  }
+  // Two taps, so a brush past the screen doesn't add a whole order
+  let DELIVERY_ARMED = null;
+  function tapDelivery() {
+    const d = document.getElementById('delBtn');
+    if (!DELIVERY_ARMED) {
+      d.textContent = 'Tap again to add the order to stock';
+      DELIVERY_ARMED = setTimeout(() => { DELIVERY_ARMED = null; renderStock(); }, 5000);
+      return;
+    }
+    clearTimeout(DELIVERY_ARMED); DELIVERY_ARMED = null;
+    d.textContent = 'Adding…';
+    STOCK_BUSY++;
+    fetch(API + '?k=' + encodeURIComponent(key()) + '&action=delivered', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(res => { if (res.ok) { STOCK = res.stock; } else showError('Couldn\u2019t add the delivery'); })
+      .catch(() => showError('Couldn\u2019t add the delivery'))
+      .finally(() => { STOCK_BUSY--; renderStock(); });
   }
   function bump(row, delta) {
     const it = STOCK && STOCK.find(x => x.row === row);
