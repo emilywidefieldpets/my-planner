@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
   /* Everything is sized in rem: 1rem = 20px on a 1080×1920 screen, scaled to fit whatever screen it is on */
-  html { font-size: min(calc(100vw / 54), calc(100vh / 96)); }
+  html { font-size: min(calc(100vw / 50), calc(100vh / 80)); }
   * { box-sizing: border-box; }
   body { margin: 0; background: #0F131B; color: #F2F3F5; font-family: Inter, system-ui, sans-serif;
          height: 100vh; overflow: hidden; -webkit-user-select: none; user-select: none; }
@@ -20,10 +20,10 @@
   button { font-family: inherit; cursor: pointer; }
   .wrap { height: 100vh; padding: 2rem; display: flex; flex-direction: column; gap: 1.2rem; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; }
-  h1 { margin: 0; font-size: 2.8rem; line-height: 1.05; letter-spacing: -0.02em; }
-  .wx { display: flex; align-items: center; gap: .6rem; font-size: 1.5rem; color: #C9CED8; margin-top: .4rem; }
+  h1 { margin: 0; font-size: 2.1rem; line-height: 1.05; letter-spacing: -0.02em; }
+  .wx { display: flex; align-items: center; gap: .5rem; font-size: 1.15rem; color: #C9CED8; margin-top: .25rem; }
   .wx strong { color: #F2F3F5; }
-  .clock { font-size: 5.2rem; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
+  .clock { font-size: 3.6rem; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
   .card { border-radius: 1.2rem; padding: 1.4rem; display: flex; flex-direction: column; gap: .8rem; }
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
   .title { display: flex; align-items: center; gap: .7rem; }
@@ -108,12 +108,12 @@
       <h1 id="date">&nbsp;</h1>
       <div class="wx" id="wx"></div>
     </div>
-    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:.6rem">
-      <div class="clock grot" id="clock">--:--</div>
+    <div style="display:flex;flex-direction:row;align-items:center;gap:1rem">
       <a href="https://open.spotify.com/" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:.5rem;padding:.55rem 1rem;background:#1DB954;color:#0B1A10;border-radius:999px;font-size:1rem;font-weight:700;text-decoration:none;min-height:2.4rem">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         Music
       </a>
+      <div class="clock grot" id="clock">--:--</div>
     </div>
   </header>
 
@@ -291,7 +291,7 @@
   function renderStock() {
     const t = document.getElementById('tiles');
     if (STOCK === null) { t.innerHTML = '<div class="soon">Stock isn\u2019t connected yet.</div>'; return; }
-    t.innerHTML = STOCK.slice(0, 8).map(it => stockRow(it, 'tile')).join('') || '<div class="soon">No items yet.</div>';
+    t.innerHTML = STOCK.slice(0, 4).map(it => stockRow(it, 'tile')).join('') || '<div class="soon">No items yet.</div>';
     document.getElementById('allBtn').textContent = 'See all stock (' + STOCK.length + ')';
     document.getElementById('sBody').innerHTML = STOCK.map(it => stockRow(it, 'srow')).join('');
     const onOrder = STOCK.filter(x => x.onOrder > 0).length;
@@ -402,7 +402,7 @@
     document.getElementById('date').textContent = data.today;
     const w = data.weather;
     document.getElementById('wx').innerHTML = w ?
-      '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#7FB8F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[w.kind] || ICONS.cloud) + '</svg>' +
+      '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#7FB8F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[w.kind] || ICONS.cloud) + '</svg>' +
       '<span><strong>' + w.temp + '°</strong> ' + esc(w.text) + ' · ' + w.hi + '° / ' + w.lo + '°</span>' : '';
 
     document.getElementById('grid').innerHTML = calendarHtml(data.days);
