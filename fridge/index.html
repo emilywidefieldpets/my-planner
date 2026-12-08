@@ -35,8 +35,8 @@
   .dh { display: flex; flex-direction: column; align-items: center; }
   .dow { font-size: .9rem; font-weight: 600; color: #C9CED8; }
   .num { font-size: 1.6rem; font-weight: 700; }
-  .meal { border: 0; border-radius: .6rem; color: #FFFFFF; padding: .6rem .4rem; font-size: .95rem; font-weight: 600;
-          line-height: 1.25; min-height: 5.5rem; text-align: left; overflow-wrap: break-word; hyphens: auto; }
+  .meal { border: 0; border-radius: .6rem; background: #237A74; color: #FFFFFF; padding: .45rem .4rem; font-size: .85rem; font-weight: 600;
+          line-height: 1.25; min-height: 3.6rem; text-align: left; overflow-wrap: break-word; hyphens: auto; }
   .meal.empty { background: rgba(255,255,255,0.06) !important; color: #A3AAB6; font-weight: 500; }
   .ev { border-radius: .5rem; padding: .4rem; font-size: .85rem; line-height: 1.3; color: #F2F3F5; overflow-wrap: break-word; hyphens: auto; }
   .ev .t { font-weight: 700; }
@@ -94,7 +94,6 @@
 <div class="err" id="err"></div>
 
 <script>
-  const MEAL_COLOURS = ['#237A74', '#B5523B', '#6A4FB3', '#2F6FB5', '#3E8A4C', '#A8467A', '#9A6512'];
   const ICONS = {
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     cloud: '<path d="M7 18a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 12 3 3 0 0 1 17 18H7z"/>',
@@ -126,7 +125,7 @@
 
     document.getElementById('grid').innerHTML = data.days.map((d, i) => {
       const meal = d.meal
-        ? '<button class="meal" style="background:' + MEAL_COLOURS[i % 7] + '">' + esc(d.meal) + '</button>'
+        ? '<button class="meal">' + esc(d.meal) + '</button>'
         : '<button class="meal empty">No meal planned</button>';
       const evs = d.events.map(e =>
         '<div class="ev" style="background:' + tint(e.colour, 0.35) + ';box-shadow:inset 0 0 0 1px ' + tint(e.colour, 0.6) + '">' +
