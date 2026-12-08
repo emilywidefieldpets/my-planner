@@ -44,6 +44,17 @@
   .legend span { display: flex; align-items: center; gap: .4rem; }
   .legend i { width: .7rem; height: .7rem; border-radius: .2rem; display: inline-block; }
   .soon { font-size: 1rem; color: #A3AAB6; }
+  .ov { position: fixed; inset: 0; background: rgba(5,7,10,.72); display: none; align-items: center; justify-content: center; padding: 3rem 2rem; z-index: 10; }
+  .ov.on { display: flex; }
+  .sheet { background: #1C212B; border-radius: 1.4rem; padding: 2rem; width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 1rem; }
+  .sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+  .sheet h2 { margin: .2rem 0 0; font-size: 2.2rem; line-height: 1.1; }
+  .x { width: 3.2rem; height: 3.2rem; border: 0; border-radius: .8rem; background: #2A303C; color: #F2F3F5; font-size: 1.8rem; flex: none; }
+  .sheet-body { overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+  .sheet h3 { margin: .4rem 0 0; font-size: 1.3rem; font-family: 'Space Grotesk', sans-serif; }
+  .ing { display: grid; grid-template-columns: 6rem 1fr; gap: .45rem 1rem; font-size: 1.15rem; line-height: 1.35; }
+  .ing .q { color: #6FD3C9; font-weight: 700; text-align: right; }
+  .steps { display: flex; flex-direction: column; gap: .7rem; font-size: 1.15rem; line-height: 1.45; }
   .err { position: fixed; bottom: .5rem; right: 1rem; font-size: .9rem; color: #FFC46B; }
 </style>
 </head>
@@ -92,6 +103,15 @@
   </section>
 </div>
 <div class="err" id="err"></div>
+<div class="ov" id="ov" onclick="if (event.target === this) closeRecipe()">
+  <div class="sheet">
+    <div class="sheet-head">
+      <div><div class="muted" id="rDay"></div><h2 id="rName"></h2></div>
+      <button class="x" onclick="closeRecipe()" aria-label="Close recipe">×</button>
+    </div>
+    <div class="sheet-body" id="rBody"></div>
+  </div>
+</div>
 
 <script>
   const ICONS = {
@@ -115,7 +135,50 @@
       String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
+  let DAYS = [];
+  let COFID = {};
+  fetch('cofid-names.json').then(r => r.json()).then(j => { COFID = j; }).catch(() => {});
+
+  function ingName(it) {
+    if (it.name) return it.name;
+    const ref = String(it.ref || '');
+    if (ref.indexOf('cofid:') === 0 && COFID[ref.slice(6)]) return COFID[ref.slice(6)];
+    return ref.replace(/^\w+:/, '').replace(/-/g, ' ');
+  }
+  function qtyText(it) {
+    if (it.qty == null) return '';
+    const q = Math.round(it.qty * 10) / 10;
+    if (!it.unit) return String(q);
+    if (it.unit === 'g' || it.unit === 'ml') return q + it.unit;
+    return q + ' ' + it.unit;
+  }
+
+  function openRecipe(i) {
+    const d = DAYS[i];
+    if (!d || !d.recipe) return;
+    const r = d.recipe;
+    document.getElementById('rDay').textContent = d.dow + ' ' + d.num + (r.servings ? ' · serves ' + r.servings : '');
+    document.getElementById('rName').textContent = r.name || d.meal;
+    let html = '';
+    if (r.ingredients && r.ingredients.length) {
+      html += '<h3>Ingredients</h3><div class="ing">' + r.ingredients.map(it =>
+        '<span class="q">' + esc(qtyText(it)) + '</span><span>' + esc(ingName(it)) + '</span>').join('') + '</div>';
+    }
+    if (r.method) {
+      html += '<h3>Method</h3><div class="steps">' + r.method.split(/\n+/).filter(x => x.trim())
+        .map(x => '<div>' + esc(x) + '</div>').join('') + '</div>';
+    } else {
+      html += '<div class="muted">No method saved for this recipe yet.</div>';
+    }
+    document.getElementById('rBody').innerHTML = html;
+    document.getElementById('ov').classList.add('on');
+    clearTimeout(window._rt);
+    window._rt = setTimeout(closeRecipe, 10 * 60 * 1000); // closes itself after 10 minutes
+  }
+  function closeRecipe() { document.getElementById('ov').classList.remove('on'); }
+
   function render(data) {
+    DAYS = data.days || [];
     document.getElementById('err').textContent = '';
     document.getElementById('date').textContent = data.today;
     const w = data.weather;
@@ -125,7 +188,7 @@
 
     document.getElementById('grid').innerHTML = data.days.map((d, i) => {
       const meal = d.meal
-        ? '<button class="meal">' + esc(d.meal) + '</button>'
+        ? '<button class="meal" onclick="openRecipe(' + i + ')">' + esc(d.meal) + '</button>'
         : '<button class="meal empty">No meal planned</button>';
       const evs = d.events.map(e =>
         '<div class="ev" style="background:' + tint(e.colour, 0.35) + ';box-shadow:inset 0 0 0 1px ' + tint(e.colour, 0.6) + '">' +
