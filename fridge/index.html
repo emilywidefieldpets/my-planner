@@ -87,6 +87,26 @@
   .addrow { display: flex; gap: .6rem; }
   .addrow input { flex: 1; min-width: 0; min-height: 2.8rem; border-radius: .7rem; border: .08rem solid #6A5230; background: #1E1710; color: #F2F3F5; font-size: 1.1rem; padding: 0 .8rem; font-family: inherit; }
   .addrow button { min-height: 2.8rem; border: 0; border-radius: .7rem; background: #B8741A; color: #fff; font-size: 1.05rem; font-weight: 600; padding: 0 1.2rem; }
+  .np { display: flex; align-items: center; gap: 1rem; background: #12301D; border-radius: 1rem; padding: .9rem; }
+  .np img, .np .noart { width: 5rem; height: 5rem; border-radius: .6rem; object-fit: cover; flex: none; background: #1C3A27; }
+  .np .t { font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+  .np .a { font-size: 1rem; color: #B8D9C3; margin-top: .2rem; }
+  .np .d { font-size: .85rem; color: #8FBF9F; margin-top: .3rem; }
+  .ctrls { display: flex; gap: .6rem; margin-left: auto; flex: none; }
+  .cb { width: 3.4rem; height: 3.4rem; border-radius: 50%; border: 0; background: #1E4A2E; color: #fff; display: flex; align-items: center; justify-content: center; }
+  .cb.big { width: 4rem; height: 4rem; background: #1DB954; color: #0B1A10; }
+  .cb svg { width: 1.5rem; height: 1.5rem; }
+  .devs { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .dv { min-height: 2.6rem; padding: 0 1rem; border-radius: 999px; border: .06rem solid #2F5A3C; background: #163222; color: #F2F3F5; font-size: .95rem; font-weight: 600; }
+  .dv.on { background: #1DB954; color: #0B1A10; border-color: #1DB954; }
+  .tabs { display: flex; gap: .5rem; }
+  .tab { min-height: 2.6rem; padding: 0 1.2rem; border-radius: .7rem; border: 0; background: #163222; color: #F2F3F5; font-size: 1rem; font-weight: 600; }
+  .tab.on { background: #F2F3F5; color: #0F131B; }
+  .mlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .mi { display: flex; align-items: center; gap: .7rem; padding: .5rem; border: 0; border-radius: .8rem; background: #163222; color: #F2F3F5; text-align: left; min-height: 3.6rem; }
+  .mi img, .mi .noart { width: 2.8rem; height: 2.8rem; border-radius: .4rem; object-fit: cover; flex: none; background: #1C3A27; }
+  .mi .t { font-size: .95rem; font-weight: 600; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .mi .s { font-size: .8rem; color: #A9C7B3; margin-top: .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ov { position: fixed; inset: 0; background: rgba(5,7,10,.72); display: none; align-items: center; justify-content: center; padding: 3rem 2rem; z-index: 10; }
   .ov.on { display: flex; }
   .sheet { background: #1C212B; border-radius: 1.4rem; padding: 2rem; width: 100%; max-height: 100%; display: flex; flex-direction: column; gap: 1rem; }
@@ -109,10 +129,10 @@
       <div class="wx" id="wx"></div>
     </div>
     <div style="display:flex;flex-direction:row;align-items:center;gap:1rem">
-      <a href="https://open.spotify.com/" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:.5rem;padding:.55rem 1rem;background:#1DB954;color:#0B1A10;border-radius:999px;font-size:1rem;font-weight:700;text-decoration:none;min-height:2.4rem">
+      <button onclick="openMusic()" style="border:0;font-family:inherit;display:flex;align-items:center;gap:.5rem;padding:.55rem 1rem;background:#1DB954;color:#0B1A10;border-radius:999px;font-size:1rem;font-weight:700;text-decoration:none;min-height:2.4rem">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
         Music
-      </a>
+      </button>
       <div class="clock grot" id="clock">--:--</div>
     </div>
   </header>
@@ -171,6 +191,26 @@
     </div>
   </div>
 </div>
+<div class="ov" id="mov" onclick="if (event.target === this) closeMusic()">
+  <div class="sheet" style="background:#0E2216;height:100%">
+    <div class="sheet-head">
+      <h2>Music</h2>
+      <button class="x" style="background:#163222" onclick="closeMusic()" aria-label="Close music">×</button>
+    </div>
+    <div class="np" id="np"><div class="noart"></div><div><div class="t">Loading…</div></div></div>
+    <div class="devs" id="devs"></div>
+    <div class="tabs">
+      <button class="tab on" id="tabPl" onclick="showPlaylists()">Playlists</button>
+      <button class="tab" id="tabSe" onclick="showSearch()">Search</button>
+    </div>
+    <div class="addrow" id="searchRow" style="display:none">
+      <label for="mq" style="position:absolute;left:-9999px">Search Spotify</label>
+      <input id="mq" placeholder="Song, artist or playlist…" maxlength="80" onkeydown="if (event.key === 'Enter') doSearch()">
+      <button style="background:#1DB954;color:#0B1A10" onclick="doSearch()">Search</button>
+    </div>
+    <div class="sheet-body" style="flex:1;min-height:0"><div class="mlist" id="mlist"></div></div>
+  </div>
+</div>
 <div class="ov" id="ov" onclick="if (event.target === this) closeRecipe()">
   <div class="sheet">
     <div class="sheet-head">
@@ -191,7 +231,7 @@
     storm: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 9 3.5 3.5 0 0 1 17 16H7z"/><path d="M12 16l-2 4h3l-2 3"/>'
   };
 
-  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
   function tint(hex, a) {
     const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(x => x + x).join('') : h, 16);
     return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
@@ -393,6 +433,87 @@
     }).join('');
     return h;
   }
+
+  // ---- Music (Spotify, through the feed) ----
+  const ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>';
+  const ICON_NEXT = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 6l9 6-9 6zM16 6h2v12h-2z"/></svg>';
+  const ICON_PREV = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18 6l-9 6 9 6zM6 6h2v12H6z"/></svg>';
+  let MUSIC = null, MUSIC_TIMER = null, MUSIC_DEVICE = '';
+  try { MUSIC_DEVICE = localStorage.getItem('musicDevice') || ''; } catch (e) {}
+  function mfetch(params) {
+    return fetch(API + '?k=' + encodeURIComponent(key()) + '&action=music&' + params, { cache: 'no-store' }).then(r => r.json());
+  }
+  function musicError(err) {
+    const m = String(err || '');
+    if (m.indexOf('not-connected') >= 0) return 'Spotify isn\u2019t connected yet.';
+    if (m.indexOf('no-device') >= 0) return 'No speaker found. Say \u201cAlexa, play Spotify\u201d once, then try again.';
+    return 'Spotify didn\u2019t respond. Try again.';
+  }
+  function renderNowPlaying() {
+    const el = document.getElementById('np');
+    if (!MUSIC) return;
+    if (MUSIC.error) { el.innerHTML = '<div class="noart"></div><div><div class="t">' + esc(musicError(MUSIC.error)) + '</div></div>'; return; }
+    const t = MUSIC.track;
+    el.innerHTML = (t && t.art ? '<img src="' + esc(t.art) + '" alt="">' : '<div class="noart"></div>') +
+      '<div style="min-width:0"><div class="t">' + esc(t ? t.name : 'Nothing playing') + '</div>' +
+      (t ? '<div class="a">' + esc(t.artist) + '</div>' : '') +
+      (MUSIC.device ? '<div class="d">on ' + esc(MUSIC.device) + '</div>' : '') + '</div>' +
+      '<div class="ctrls"><button class="cb" aria-label="Previous" onclick="mcmd(\'prev\')">' + ICON_PREV + '</button>' +
+      '<button class="cb big" aria-label="' + (MUSIC.playing ? 'Pause' : 'Play') + '" onclick="mcmd(\'' + (MUSIC.playing ? 'pause' : 'play') + '\')">' + (MUSIC.playing ? ICON_PAUSE : ICON_PLAY) + '</button>' +
+      '<button class="cb" aria-label="Next" onclick="mcmd(\'next\')">' + ICON_NEXT + '</button></div>';
+    const devs = MUSIC.devices || [];
+    document.getElementById('devs').innerHTML = devs.length
+      ? '<span class="muted">Play on:</span>' + devs.map(d => '<button class="dv' + (d.active ? ' on' : '') + '" onclick="pickDevice(\'' + esc(d.id) + '\')">' + esc(d.name) + '</button>').join('')
+      : '<span class="muted">No speakers showing. Say \u201cAlexa, play Spotify\u201d once to wake the Echo up.</span>';
+  }
+  function refreshMusic() {
+    mfetch('cmd=state').then(res => { MUSIC = res; renderNowPlaying(); }).catch(() => { MUSIC = { error: 'x' }; renderNowPlaying(); });
+  }
+  function mcmd(cmd, extra) {
+    const dev = MUSIC_DEVICE ? '&device=' + encodeURIComponent(MUSIC_DEVICE) : '';
+    if (MUSIC && (cmd === 'play' || cmd === 'pause')) { MUSIC.playing = cmd === 'play'; renderNowPlaying(); }
+    mfetch('cmd=' + cmd + (cmd === 'play' ? dev : '') + (extra || ''))
+      .then(res => { if (res.error) { MUSIC = Object.assign({}, MUSIC, { error: res.error }); renderNowPlaying(); } setTimeout(refreshMusic, 900); })
+      .catch(() => setTimeout(refreshMusic, 900));
+  }
+  function pickDevice(id) {
+    MUSIC_DEVICE = id;
+    try { localStorage.setItem('musicDevice', id); } catch (e) {}
+    mfetch('cmd=device&device=' + encodeURIComponent(id)).then(() => setTimeout(refreshMusic, 900));
+  }
+  function playUri(uri) { mcmd('play', '&uri=' + encodeURIComponent(uri)); }
+  function renderList(items) {
+    document.getElementById('mlist').innerHTML = items.length ? items.map(x =>
+      '<button class="mi" onclick="playUri(\'' + esc(x.uri) + '\')">' + (x.art ? '<img src="' + esc(x.art) + '" alt="" loading="lazy">' : '<div class="noart"></div>') +
+      '<div style="min-width:0"><div class="t">' + esc(x.name) + '</div><div class="s">' + esc(x.sub || '') + '</div></div></button>').join('')
+      : '<div class="muted">Nothing found.</div>';
+  }
+  function showPlaylists() {
+    document.getElementById('tabPl').classList.add('on'); document.getElementById('tabSe').classList.remove('on');
+    document.getElementById('searchRow').style.display = 'none';
+    document.getElementById('mlist').innerHTML = '<div class="muted">Loading…</div>';
+    mfetch('cmd=playlists').then(res => res.ok ? renderList(res.items) : (document.getElementById('mlist').innerHTML = '<div class="muted">' + esc(musicError(res.error)) + '</div>'));
+  }
+  function showSearch() {
+    document.getElementById('tabSe').classList.add('on'); document.getElementById('tabPl').classList.remove('on');
+    document.getElementById('searchRow').style.display = '';
+    document.getElementById('mlist').innerHTML = '';
+    document.getElementById('mq').focus();
+  }
+  function doSearch() {
+    const q = document.getElementById('mq').value.trim();
+    if (!q) return;
+    document.getElementById('mlist').innerHTML = '<div class="muted">Searching…</div>';
+    mfetch('cmd=search&q=' + encodeURIComponent(q)).then(res => res.ok ? renderList(res.items) : (document.getElementById('mlist').innerHTML = '<div class="muted">' + esc(musicError(res.error)) + '</div>'));
+  }
+  function openMusic() {
+    document.getElementById('mov').classList.add('on');
+    refreshMusic(); showPlaylists();
+    clearInterval(MUSIC_TIMER); MUSIC_TIMER = setInterval(refreshMusic, 10000);
+    clearTimeout(window._mt); window._mt = setTimeout(closeMusic, 10 * 60 * 1000);
+  }
+  function closeMusic() { document.getElementById('mov').classList.remove('on'); clearInterval(MUSIC_TIMER); }
 
   function render(data) {
     if (!STOCK_BUSY) { STOCK = data.stock === undefined ? null : data.stock; renderStock(); }
