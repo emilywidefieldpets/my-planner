@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Fridge planner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+  /* Everything is sized in rem, and 1rem = 1/54 of the screen width (20px on a 1080px screen) */
+  html { font-size: calc(100vw / 54); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0F131B; color: #F2F3F5; font-family: Inter, system-ui, sans-serif;
+         height: 100vh; overflow: hidden; -webkit-user-select: none; user-select: none; }
+  h1, h2, .grot { font-family: 'Space Grotesk', system-ui, sans-serif; }
+  button { font-family: inherit; cursor: pointer; }
+  .wrap { height: 100vh; padding: 2rem; display: flex; flex-direction: column; gap: 1.2rem; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; }
+  h1 { margin: 0; font-size: 2.8rem; line-height: 1.05; letter-spacing: -0.02em; }
+  .wx { display: flex; align-items: center; gap: .6rem; font-size: 1.5rem; color: #C9CED8; margin-top: .4rem; }
+  .wx strong { color: #F2F3F5; }
+  .clock { font-size: 5.2rem; font-weight: 600; line-height: 1; letter-spacing: -0.03em; }
+  .card { border-radius: 1.2rem; padding: 1.4rem; display: flex; flex-direction: column; gap: .8rem; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: .8rem; }
+  .title { display: flex; align-items: center; gap: .7rem; }
+  .title h2 { margin: 0; font-size: 1.5rem; }
+  .ico { width: 2.2rem; height: 2.2rem; border-radius: .6rem; display: flex; align-items: center; justify-content: center; flex: none; }
+  .ico svg { width: 1.2rem; height: 1.2rem; }
+  .muted { font-size: .9rem; color: #A3AAB6; }
+  .week { flex: 1; min-height: 0; background: #18213A; }
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; }
+  .day { background: #222C48; border-radius: .8rem; padding: .6rem .5rem; display: flex; flex-direction: column; gap: .5rem; min-height: 0; overflow: hidden; }
+  .day.today { background: #4A3B12; }
+  .dh { display: flex; flex-direction: column; align-items: center; }
+  .dow { font-size: .9rem; font-weight: 600; color: #C9CED8; }
+  .num { font-size: 1.6rem; font-weight: 700; }
+  .meal { border: 0; border-radius: .6rem; color: #FFFFFF; padding: .6rem .4rem; font-size: .95rem; font-weight: 600;
+          line-height: 1.25; min-height: 5.5rem; text-align: left; overflow-wrap: break-word; hyphens: auto; }
+  .meal.empty { background: rgba(255,255,255,0.06) !important; color: #A3AAB6; font-weight: 500; }
+  .ev { border-radius: .5rem; padding: .4rem; font-size: .85rem; line-height: 1.3; color: #F2F3F5; overflow-wrap: break-word; hyphens: auto; }
+  .ev .t { font-weight: 700; }
+  .legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .85rem; color: #A3AAB6; }
+  .legend span { display: flex; align-items: center; gap: .4rem; }
+  .legend i { width: .7rem; height: .7rem; border-radius: .2rem; display: inline-block; }
+  .soon { font-size: 1rem; color: #A3AAB6; }
+  .err { position: fixed; bottom: .5rem; right: 1rem; font-size: .9rem; color: #FFC46B; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1 id="date">&nbsp;</h1>
+      <div class="wx" id="wx"></div>
+    </div>
+    <div class="clock grot" id="clock">--:--</div>
+  </header>
+
+  <section class="card week">
+    <div class="card-head">
+      <div class="title">
+        <span class="ico" style="background:#2F6FB5"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+        <h2>This week</h2>
+      </div>
+      <span class="muted">Tap a meal for the recipe</span>
+    </div>
+    <div class="grid" id="grid"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="card" style="background:#142A2D">
+    <div class="title">
+      <span class="ico" style="background:#237A74"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+      <h2>Chores</h2>
+    </div>
+    <div class="soon">Coming next: your Home/Life chores from ClickUp.</div>
+  </section>
+
+  <section class="card" style="background:#2B2114">
+    <div class="card-head">
+      <div class="title">
+        <span class="ico" style="background:#B8741A"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg></span>
+        <h2>Stock</h2>
+      </div>
+      <a href="https://www.amazon.co.uk/alexaquantum/sp/alexaShoppingList" style="display:flex;align-items:center;gap:.5rem;padding:.6rem 1rem;background:#FFD27A;color:#241A08;border-radius:.7rem;font-size:1rem;font-weight:600;text-decoration:none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6h15l-1.5 9h-12z"/><path d="M6 6 5 3H2"/><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/></svg>
+        Shopping list
+      </a>
+    </div>
+    <div class="soon">Coming later: stock counts you can update from here.</div>
+  </section>
+</div>
+<div class="err" id="err"></div>
+
+<script>
+  const MEAL_COLOURS = ['#237A74', '#B5523B', '#6A4FB3', '#2F6FB5', '#3E8A4C', '#A8467A', '#9A6512'];
+  const ICONS = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    cloud: '<path d="M7 18a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 12 3 3 0 0 1 17 18H7z"/>',
+    fog: '<path d="M4 10h16M4 14h16M6 18h12"/>',
+    rain: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 9 3.5 3.5 0 0 1 17 16H7z"/><path d="M9 19l-1 2M13 19l-1 2M17 19l-1 2"/>',
+    snow: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 9 3.5 3.5 0 0 1 17 16H7z"/><path d="M9 20h.01M13 20h.01M17 20h.01"/>',
+    storm: '<path d="M7 15a4 4 0 1 1 1-7.9A5 5 0 0 1 17.5 9 3.5 3.5 0 0 1 17 16H7z"/><path d="M12 16l-2 4h3l-2 3"/>'
+  };
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function tint(hex, a) {
+    const h = hex.replace('#', ''); const n = parseInt(h.length === 3 ? h.split('').map(x => x + x).join('') : h, 16);
+    return 'rgba(' + (n >> 16 & 255) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')';
+  }
+
+  function tick() {
+    const d = new Date();
+    document.getElementById('clock').textContent =
+      String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+
+  function render(data) {
+    document.getElementById('err').textContent = '';
+    document.getElementById('date').textContent = data.today;
+    const w = data.weather;
+    document.getElementById('wx').innerHTML = w ?
+      '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#7FB8F0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[w.kind] || ICONS.cloud) + '</svg>' +
+      '<span><strong>' + w.temp + '°</strong> ' + esc(w.text) + ' · ' + w.hi + '° / ' + w.lo + '°</span>' : '';
+
+    document.getElementById('grid').innerHTML = data.days.map((d, i) => {
+      const meal = d.meal
+        ? '<button class="meal" style="background:' + MEAL_COLOURS[i % 7] + '">' + esc(d.meal) + '</button>'
+        : '<button class="meal empty">No meal planned</button>';
+      const evs = d.events.map(e =>
+        '<div class="ev" style="background:' + tint(e.colour, 0.35) + ';box-shadow:inset 0 0 0 1px ' + tint(e.colour, 0.6) + '">' +
+        '<div class="t">' + esc(e.time) + '</div><div>' + esc(e.title) + '</div></div>').join('');
+      return '<div class="day' + (d.isToday ? ' today' : '') + '"><div class="dh"><span class="dow">' + esc(d.dow) +
+        '</span><span class="num grot">' + esc(d.num) + '</span></div>' + meal + evs + '</div>';
+    }).join('');
+
+    document.getElementById('legend').innerHTML = data.legend.map(l =>
+      '<span><i style="background:' + l.colour + '"></i>' + esc(l.label) + '</span>').join('');
+  }
+
+  // Apps Script data feed (Deploy → Web app URL). Filled in once the feed is deployed.
+  const API = 'PASTE-WEB-APP-URL';
+
+  // The secret word comes from the link (?k=…) and is remembered on this device.
+  function key() {
+    const fromUrl = new URLSearchParams(location.search).get('k');
+    try {
+      if (fromUrl) localStorage.setItem('fridgeKey', fromUrl);
+      return fromUrl || localStorage.getItem('fridgeKey') || '';
+    } catch (e) { return fromUrl || ''; }
+  }
+
+  function showError(msg) { document.getElementById('err').textContent = msg; }
+
+  function load() {
+    const k = key();
+    if (!k) { showError('Add ?k=your-secret-word to the end of this link'); return; }
+    if (API.indexOf('http') !== 0) { showError('Waiting for the data feed link'); return; }
+    fetch(API + '?k=' + encodeURIComponent(k), { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => {
+        if (data.error === 'bad-key') { showError('The secret word in this link doesn\u2019t match'); return; }
+        if (data.error) { showError('Couldn\u2019t refresh \u2013 will try again'); return; }
+        try { localStorage.setItem('fridgeLast', JSON.stringify(data)); } catch (e) {}
+        render(data);
+      })
+      .catch(() => showError('Couldn\u2019t refresh \u2013 will try again'));
+  }
+
+  // Show the last good data straight away while the fresh copy loads
+  try { const last = localStorage.getItem('fridgeLast'); if (last) render(JSON.parse(last)); } catch (e) {}
+
+  tick(); setInterval(tick, 10000);
+  load(); setInterval(load, 5 * 60 * 1000);
+</script>
+</body>
+</html>
