@@ -231,7 +231,10 @@
   .tlist { list-style: none; margin: 0; padding: 0; }
   .tlist li { display: flex; gap: 12px; align-items: baseline; padding: 11px 2px; border-bottom: 1px solid #EEF0F6; font-size: 15px; color: #1B2340; }
   .tlist li:last-child { border-bottom: 0; }
-  .tlist .tm { flex: none; width: 46px; font-size: 13px; font-weight: 600; color: #6B7090; }
+  .tlist .tm { flex: none; width: 92px; font-size: 13px; font-weight: 600; color: #6B7090; }
+  .tlist li.thr { padding: 6px 0 0; border-bottom: 0; }
+  .tlist li.thr span { flex: 1; font-size: 11px; font-weight: 700; color: #9AA0B8; border-top: 1px dashed #D6D8E3; padding-top: 3px; }
+  .tlist .tln { flex: none; font-size: 13px; font-weight: 600; color: #6B7090; }
   .tlist .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; align-self: center; }
   .tlist .tev { color: #4A5070; }
   .tmore { font-size: 13px; color: #6B7090; margin: 6px 0 0; }
@@ -835,7 +838,9 @@ function todayPlan() {
   const due = todaySrc().filter(t => live(t) && inToday(t) && !waiting(t) && isDay(t.due) && t.due <= t0);
   const timed = due.filter(t => t.due === t0 && tStart(t) >= 0).sort((a, b) => tStart(a) - tStart(b));
   const untimed = due.filter(t => timed.indexOf(t) < 0).sort(todayRank);
-  const queue = timed.concat(untimed); // the order you do things in
+  /* the order you do things in: anything whose time has come, then untimed work for the gaps, then later timed tasks */
+  const ready = timed.filter(t => tStart(t) <= now + 15);
+  const queue = ready.concat(untimed, timed.filter(t => ready.indexOf(t) < 0));
   const meeting = evs.find(e => e.start <= now && e.end > now) || null;
   return { evs, queue, meeting };
 }
@@ -859,24 +864,26 @@ function todayView() {
     h += '<div class="tdone">Nothing left for today.</div>';
   }
 
-  /* then: fixed meetings and timed tasks by the clock, then everything else in order */
-  const rows = P.evs.filter(e => e !== P.meeting).map(e => ({ at: e.start, html: '<span class="tm">' + hhmm(e.start) + '</span><span class="dot" style="background:' + e.colour + '"></span><span class="tev">' + esc(e.title) + '</span>' }))
-    .concat(rest.filter(t => t.due === t0 && tStart(t) >= 0).map(t => ({ at: tStart(t), html: '<span class="tm">' + hhmm(tStart(t)) + '</span><span class="dot" style="background:' + sOfT(t).c + '"></span><span>' + esc(t.title) + '</span>' })))
-    .sort((a, b) => a.at - b.at)
-    .concat(rest.filter(t => !(t.due === t0 && tStart(t) >= 0)).map(t => ({ html: '<span class="tm"></span><span class="dot" style="background:' + sOfT(t).c + '"></span><span>' + esc(t.title) + '</span>' })));
-  if (rows.length) {
-    const shown = rows.slice(0, 6);
-    h += '<section><p class="tlab">Then</p><ul class="tlist">' + shown.map(r => '<li>' + r.html + '</li>').join('') + '</ul>' +
-      (rows.length > shown.length ? '<p class="tmore">+ ' + (rows.length - shown.length) + ' more after these</p>' : '') + '</section>';
+  /* then: meetings and timed tasks on an hourly timeline, then everything else in order */
+  const span = (a, b) => hhmm(a) + '–' + hhmm(b);
+  const timed = P.evs.filter(e => e !== P.meeting).map(e => ({ at: e.start, end: e.end, c: e.colour, title: e.title, ev: true }))
+    .concat(rest.filter(t => t.due === t0 && tStart(t) >= 0).map(t => ({ at: tStart(t), end: tStart(t) + tLen(t), c: sOfT(t).c, title: t.title })))
+    .sort((a, b) => a.at - b.at);
+  const loose = rest.filter(t => !(t.due === t0 && tStart(t) >= 0));
+  if (timed.length) {
+    const now = minsNow(), first = Math.floor(Math.min(now, timed[0].at) / 60), last = Math.ceil(Math.max.apply(null, timed.map(x => x.end)) / 60);
+    let tl = '';
+    for (let hr = first; hr < last; hr++) {
+      tl += '<li class="thr"><span>' + pad(hr) + ':00</span></li>';
+      timed.filter(x => Math.floor(x.at / 60) === hr).forEach(x => {
+        tl += '<li><span class="tm">' + span(x.at, x.end) + '</span><span class="dot" style="background:' + x.c + '"></span><span' + (x.ev ? ' class="tev"' : '') + '>' + esc(x.title) + '</span></li>';
+      });
+    }
+    h += '<section><p class="tlab">Then</p><ul class="tlist">' + tl + '</ul></section>';
   }
-
-  /* coming up: deadlines in the next week, one line each */
-  /* deadline if it has one, otherwise the day it's planned for */
-  const when = (t) => t.deadline || t.due;
-  const soon = todaySrc().filter(t => live(t) && inToday(t) && isDay(when(t)) && when(t) > t0 && when(t) <= addDays(t0, 7))
-    .sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : (a.priority || 5) - (b.priority || 5))).slice(0, 5);
-  if (soon.length) {
-    h += '<section><p class="tlab">Coming up</p><p class="tup">' + soon.map(t => esc(fmt(when(t), { weekday: 'short' })) + ': ' + esc(t.title)).join('<br>') + '</p></section>';
+  if (loose.length) {
+    h += '<section><p class="tlab">' + (timed.length ? 'In the gaps, in this order' : 'Then, in this order') + '</p><ul class="tlist">' + loose.map(t =>
+      '<li><span class="dot" style="background:' + sOfT(t).c + '"></span><span style="flex:1">' + esc(t.title) + '</span><span class="tln">' + lenText(t.mins || 30) + '</span></li>').join('') + '</ul></section>';
   }
   return h + '</main>';
 }
