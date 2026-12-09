@@ -244,7 +244,6 @@
 <nav><div class="in">
   <button data-act="view" data-v="today" id="nav-today">Today</button>
   <button data-act="view" data-v="plan" id="nav-plan">Plan</button>
-  <button data-act="view" data-v="board" id="nav-board">Board</button>
   <button data-act="view" data-v="list" id="nav-list">List</button>
   <button data-act="view" data-v="inbox" id="nav-inbox">Inbox</button>
   <button data-act="view" data-v="routines" id="nav-routines">Routines</button>
@@ -284,7 +283,6 @@ const ICON_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const S = {
   data: { today: '', tasks: [], routines: [], calendars: [], groups: [], suggestions: [] },
   sugOff: {}, // suggestion ids you've unticked
-  cu: null, cuErr: '', // ClickUp tasks for Today (null until loaded)
   events: {}, fetched: {}, loadingWeek: {}, workDays: [],
   view: 'plan', mode: 'all', scale: window.innerWidth >= 900 ? 'week' : 'day',
   sel: '', stream: 'NHS/Career', boardStream: '', hideDone: true, closed: {},
@@ -813,7 +811,7 @@ function ordinal(n) { n = parseInt(n, 10); const s = ['th', 'st', 'nd', 'rd'], v
 /* ================= TODAY: what needs doing, in a set order ================= */
 const INBOX = { name: 'Inbox', c: '#8F95B5', tint: '#EEF0F6', dark: '#2E3550', work: false };
 const sOfT = (t) => sOf(t.stream) || INBOX;
-const todaySrc = () => S.cu || tasks();
+const todaySrc = () => tasks();
 const inToday = (t) => t.stream ? streamIn(t.stream) : S.mode !== 'work';
 const minsNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 /* task order when no time is set: hard deadlines first, then nearest deadline, then oldest */
@@ -844,10 +842,8 @@ function todayPlan() {
 function todayView() {
   const t0 = today(), P = todayPlan();
   const next = P.queue[0], rest = P.queue.slice(1);
-  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl">' + (S.cu ? '<a class="hbtn" href="https://app.clickup.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:inline-flex;align-items:center">Open ClickUp</a>' : '<button class="hbtn" data-act="addmenu">+ Add</button>') + '</div></div>' +
+  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl">' + '<button class="hbtn" data-act="addmenu">+ Add</button>' + '</div></div>' +
     '<div class="ttl"><h1>' + esc(fmt(t0, { weekday: 'long', day: 'numeric', month: 'long' })) + '</h1></div></header><main class="tday">';
-  if (S.cuErr) h += '<p class="muted" style="margin:0;color:#B42318">Couldn\'t reach ClickUp, so this shows your planner tasks instead. ' + esc(S.cuErr) + '</p>';
-  else if (!S.cu && S.cuLoading) return h + '<p class="muted">Loading ClickUp…</p></main>';
 
   if (P.meeting) {
     h += '<section><p class="tlab">Now</p><div class="tnow" style="background:' + wash(P.meeting.colour, .16) + ';color:#1B2340"><h2>' + esc(P.meeting.title) + '</h2><p>Until ' + hhmm(P.meeting.end) + '</p></div></section>';
@@ -875,8 +871,8 @@ function todayView() {
   }
 
   /* coming up: deadlines in the next week, one line each */
-  /* (ClickUp has no deadline field, so there it's simply what's due in the next week) */
-  const when = (t) => S.cu ? t.due : t.deadline;
+  /* deadline if it has one, otherwise the day it's planned for */
+  const when = (t) => t.deadline || t.due;
   const soon = todaySrc().filter(t => live(t) && inToday(t) && isDay(when(t)) && when(t) > t0 && when(t) <= addDays(t0, 7))
     .sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : (a.priority || 5) - (b.priority || 5))).slice(0, 5);
   if (soon.length) {
@@ -905,17 +901,16 @@ function render() {
       if (y > 0) window.scrollTo(0, y);
     } else if (!now) S.scrolledKey = key;
   }
-  const views = { today: todayView, plan: planView, board: boardView, list: listView, inbox: inboxView, routines: routinesView };
+  const views = { today: todayView, plan: planView, list: listView, inbox: inboxView, routines: routinesView };
   $('app').innerHTML = (views[S.view] || planView)();
   const n = tasks().filter(t => !t.stream && live(t)).length;
   $('nav-inbox').innerHTML = 'Inbox' + (n ? '<span class="badge">' + n + '</span>' : '');
-  Object.keys(views).forEach(v => { const b = $('nav-' + v); b.className = S.view === v ? 'on' : ''; b.hidden = !!S.cu && v !== 'today'; });
-  if (S.cu && S.view !== 'today') { S.view = 'today'; render(); }
+  Object.keys(views).forEach(v => { $('nav-' + v).className = S.view === v ? 'on' : ''; });
 }
 
 /* ================= editors ================= */
 function fieldsFor(t) {
-  const projs = [...new Set(tasks().concat(S.data.routines).filter(x => x.project).map(x => x.project))].sort();
+  const projs = [...new Set(tasks().concat(S.data.routines, S.data.lists || []).map(x => x.project || x.name).filter(Boolean))].sort();
   const groups = [...new Set(tasks().filter(x => x.group).map(x => x.group))].sort();
   return '<label>Stream<select name="stream">' + (t.isRoutine ? '' : '<option value="">Inbox (unsorted)</option>') +
     STREAMS.map(s => '<option' + (s.name === t.stream ? ' selected' : '') + '>' + esc(s.name) + '</option>').join('') + '</select></label>' +
@@ -942,6 +937,7 @@ function openEditor(t) {
     '<label style="flex-direction:row;align-items:center;gap:10px"><input type="checkbox" name="hard" value="yes" style="min-height:auto;width:20px;height:20px"' + (t.hard === 'yes' ? ' checked' : '') + '>Hard deadline (can\'t move)</label>' +
     '<label>Notes<textarea name="notes">' + esc(t.notes) + '</textarea></label>' +
     (t.routine ? '<p class="muted">Created by a routine.</p>' : '') +
+    (t.url ? '<p class="muted" style="margin:0"><a href="' + esc(t.url) + '" target="_blank" rel="noopener">Open in ClickUp</a></p>' : '') +
     '<div class="acts">' + (t.id ? '<button type="button" class="del" data-act="delete" data-id="' + esc(t.id) + '">Delete</button>' : '') +
     '<button type="button" class="cancel" data-act="close-btn">Cancel</button><button type="submit" class="save">Save</button></div>' +
     '<input type="hidden" name="id" value="' + esc(t.id || '') + '"></form></div>';
@@ -1102,13 +1098,7 @@ function offerDeviceLink() {
   };
 }
 
-function loadClickUp() {
-  S.cuLoading = true;
-  run('getClickUp', [], list => { S.cu = list || []; S.cuErr = ''; S.cuLoading = false; render(); },
-    err => { S.cuErr = String(err && err.message || err); S.cuLoading = false; render(); });
-}
 function load() {
-  loadClickUp();
   run('getWorkDays', [], list => { S.workDays = list || []; render(); }, () => {});
   run('getData', [], d => { S.data = d; if (!S.sel) S.sel = today(); render(); },
     e => { $('app').innerHTML = '<main><p class="empty">' + esc(e.message || e) + '</p></main>'; });
@@ -1205,18 +1195,8 @@ document.addEventListener('click', e => {
     case 'scale': S.scale = el.dataset.s; remember(); render(); break;
     case 'shift': S.sel = addDays(S.sel, (S.scale === 'day' ? 1 : 7) * Number(el.dataset.n)); render(); break;
     case 'gotoday': S.sel = today(); render(); break;
-    case 'tdone': {
-      const ct = (S.cu || []).find(x => x.id === id);
-      if (ct) {
-        S.cu = S.cu.filter(x => x !== ct); render();
-        run('clickupDone', [id], () => toast('Ticked off in ClickUp'), err => { toast('Couldn\'t tick it off in ClickUp: ' + (err.message || err)); loadClickUp(); });
-      } else if (task) patch(id, { status: 'done' });
-    } break;
-    case 'tlater': if ((S.cu || []).some(x => x.id === id)) {
-      const ct = S.cu.find(x => x.id === id), d = nextDayFor(ct);
-      ct.due = d; ct.time = ''; ct.notbefore = ''; render();
-      run('clickupMove', [id, d], () => toast('Moved to ' + fmt(d, { weekday: 'long' }) + ' in ClickUp'), err => { toast('Couldn\'t move it in ClickUp: ' + (err.message || err)); loadClickUp(); });
-    } else if (task) {
+    case 'tdone': if (task) patch(id, { status: 'done' }); break;
+    case 'tlater': if (task) {
       const d = nextDayFor(task), chk = planCheck(task, d);
       if (chk.block) { toast(chk.msg + ', so it stays today'); break; }
       patch(id, { due: d, time: '' }, 'Move ' + short(task) + ' to ' + fmt(d, { weekday: 'short' }));
