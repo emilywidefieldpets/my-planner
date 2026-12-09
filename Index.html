@@ -240,6 +240,17 @@
   .tmore { font-size: 13px; color: #6B7090; margin: 6px 0 0; }
   .tup { font-size: 14px; color: #4A5070; margin: 0; line-height: 1.7; }
   .tdone { text-align: center; padding: 28px 12px; border-radius: 18px; background: #EEF8F2; color: #0F5132; font-weight: 700; font-size: 17px; }
+  .dgrid { position: relative; margin-top: 4px; }
+  .dhr { position: absolute; left: 0; right: 0; border-top: 1px solid #E3E5EE; }
+  .dhr span { position: absolute; top: -8px; left: 0; width: 44px; font-size: 11px; font-weight: 700; color: #9AA0B8; background: #F4F5FA; }
+  .dbk { position: absolute; border-radius: 8px; border-left: 4px solid; padding: 3px 8px; overflow: hidden; cursor: pointer; color: #1B2340; }
+  .dbk b { display: block; font-size: 13px; font-weight: 600; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dbk small { display: block; font-size: 11px; color: #4A5070; }
+  .dbk.evt { cursor: default; color: #4A5070; }
+  .dbk.slot { border-style: dashed; border-left-style: solid; border-width: 1px 1px 1px 4px; }
+  .dbk.cur { box-shadow: 0 0 0 2px #1B2340; }
+  .dnow { position: absolute; left: 44px; right: 0; border-top: 2px solid #E5484D; z-index: 2; }
+  .dnow::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #E5484D; }
 </style>
 </head>
 <body>
@@ -864,28 +875,89 @@ function todayView() {
     h += '<div class="tdone">Nothing left for today.</div>';
   }
 
-  /* then: meetings and timed tasks on an hourly timeline, then everything else in order */
-  const span = (a, b) => hhmm(a) + '–' + hhmm(b);
-  const timed = P.evs.filter(e => e !== P.meeting).map(e => ({ at: e.start, end: e.end, c: e.colour, title: e.title, ev: true }))
-    .concat(rest.filter(t => t.due === t0 && tStart(t) >= 0).map(t => ({ at: tStart(t), end: tStart(t) + tLen(t), c: sOfT(t).c, title: t.title })))
-    .sort((a, b) => a.at - b.at);
-  const loose = rest.filter(t => !(t.due === t0 && tStart(t) >= 0));
-  if (timed.length) {
-    const now = minsNow(), first = Math.floor(Math.min(now, timed[0].at) / 60), last = Math.ceil(Math.max.apply(null, timed.map(x => x.end)) / 60);
-    let tl = '';
-    for (let hr = first; hr < last; hr++) {
-      tl += '<li class="thr"><span>' + pad(hr) + ':00</span></li>';
-      timed.filter(x => Math.floor(x.at / 60) === hr).forEach(x => {
-        tl += '<li><span class="tm">' + span(x.at, x.end) + '</span><span class="dot" style="background:' + x.c + '"></span><span' + (x.ev ? ' class="tev"' : '') + '>' + esc(x.title) + '</span></li>';
-      });
+  /* your day: an hourly planner with meetings, timed tasks, and the rest slotted into the gaps in order */
+  const G = daySlots(t0, P), ppm = 1.4;
+  if (G.blocks.length) {
+    const cols = laneOut(G.blocks);
+    let g = '';
+    for (let hr = Math.floor(G.from / 60); hr * 60 < G.to; hr++) {
+      const y = Math.max(hr * 60 - G.from, 0) * ppm;
+      g += '<div class="dhr" style="top:' + y + 'px"><span>' + pad(hr) + ':00</span></div>';
     }
-    h += '<section><p class="tlab">Then</p><ul class="tlist">' + tl + '</ul></section>';
+    G.blocks.forEach(b => {
+      const top = (b.at - G.from) * ppm, ht = Math.max((b.end - b.at) * ppm - 2, 20), w = 100 / b.lanes;
+      const isNow = next && b.task === next;
+      g += '<div class="dbk' + (b.ev ? ' evt' : '') + (b.slot ? ' slot' : '') + (isNow ? ' cur' : '') + '"' + (b.task ? ' data-act="edit" data-id="' + esc(b.task.id) + '" role="button" tabindex="0"' : '') +
+        ' style="top:' + top + 'px;height:' + ht + 'px;left:calc(52px + (100% - 52px) * ' + (b.lane * w / 100) + ');width:calc((100% - 52px) * ' + (w / 100) + ' - 3px);' +
+        'background:' + (b.ev ? wash(b.c, .14) : b.tint) + ';border-left-color:' + b.c + '">' +
+        '<b>' + esc(b.title) + '</b>' + (ht >= 30 ? '<small>' + hhmm(b.at) + '–' + hhmm(b.end) + (b.slot ? ' · suggested' : '') + '</small>' : '') + '</div>';
+    });
+    const nowY = (minsNow() - G.from) * ppm;
+    if (nowY >= 0) g += '<div class="dnow" style="top:' + nowY + 'px"></div>';
+    h += '<section><p class="tlab">Your day</p><div class="dgrid" style="height:' + ((G.to - G.from) * ppm + 8) + 'px">' + g + '</div></section>';
   }
-  if (loose.length) {
-    h += '<section><p class="tlab">' + (timed.length ? 'In the gaps, in this order' : 'Then, in this order') + '</p><ul class="tlist">' + loose.map(t =>
+  if (G.left.length) {
+    h += '<section><p class="tlab">Didn\'t fit today</p><ul class="tlist">' + G.left.map(t =>
       '<li><span class="dot" style="background:' + sOfT(t).c + '"></span><span style="flex:1">' + esc(t.title) + '</span><span class="tln">' + lenText(t.mins || 30) + '</span></li>').join('') + '</ul></section>';
   }
   return h + '</main>';
+}
+/* free time windows for a task today: work tasks inside your working hours, life tasks outside them */
+function offWindows(day) {
+  const wk = S.events[mondayOf(day)] || [], d0 = parseDay(day).getTime();
+  const out = [];
+  wk.filter(e => isOff(e)).forEach(e => {
+    if (e.allDay) { if (e.start <= day && day < e.end) out.push([0, 1440]); return; }
+    const s = Math.round((new Date(e.start).getTime() - d0) / 60000), f = Math.round((new Date(e.end).getTime() - d0) / 60000);
+    if (f > 0 && s < 1440) out.push([Math.max(s, 0), Math.min(f, 1440)]);
+  });
+  return out;
+}
+function allowedFor(t, day) {
+  let off = offWindows(day);
+  if (!off.length) { const wd = parseDay(day).getDay(); off = wd === 0 || wd === 6 ? [[0, 1440]] : [[0, 510], [990, 1440]]; }
+  const inOff = (m) => off.some(w => m >= w[0] && m < w[1]);
+  const work = sOfT(t).work;
+  return (m) => m >= 360 && m < 1320 && (work ? !inOff(m) : inOff(m)); // 06:00–22:00
+}
+/* places events, timed tasks, then untimed tasks (in order) into the first free gaps from now */
+function daySlots(day, P) {
+  const now = Math.ceil(minsNow() / 5) * 5;
+  const blocks = P.evs.map(e => ({ at: e.start, end: e.end, c: e.colour, title: e.title, ev: true }));
+  P.queue.filter(t => t.due === day && tStart(t) >= 0).forEach(t => { const s = sOfT(t); blocks.push({ at: tStart(t), end: tStart(t) + tLen(t), c: s.c, tint: s.tint, title: t.title, task: t }); });
+  const busy = () => blocks.map(b => [b.at, b.end]);
+  const free = (a, b) => busy().every(w => b <= w[0] || a >= w[1]);
+  const left = [];
+  P.queue.filter(t => !(t.due === day && tStart(t) >= 0)).forEach(t => {
+    const len = tLen(t), ok = allowedFor(t, day);
+    let at = -1;
+    for (let m = now; m + len <= 1320; m += 5) {
+      if (!ok(m) || !ok(m + len - 1)) continue;
+      let fine = true; for (let k = m; k < m + len; k += 5) if (!ok(k)) { fine = false; break; }
+      if (fine && free(m, m + len)) { at = m; break; }
+    }
+    if (at < 0) { left.push(t); return; }
+    const s = sOfT(t);
+    blocks.push({ at: at, end: at + len, c: s.c, tint: s.tint, title: t.title, task: t, slot: true });
+  });
+  const ends = blocks.map(b => b.end), starts = blocks.map(b => b.at);
+  const from = Math.floor(Math.min.apply(null, starts.concat([now])) / 60) * 60;
+  const to = Math.ceil(Math.max.apply(null, ends.concat([now + 60])) / 60) * 60;
+  return { blocks: blocks.filter(b => b.end > from), from: from, to: to, left: left };
+}
+/* side-by-side lanes for blocks that overlap */
+function laneOut(blocks) {
+  blocks.sort((a, b) => a.at - b.at || b.end - a.end);
+  let group = [], groupEnd = -1;
+  const flush = () => { const n = Math.max.apply(null, group.map(b => b.lane + 1)); group.forEach(b => { b.lanes = n; }); group = []; };
+  blocks.forEach(b => {
+    if (group.length && b.at >= groupEnd) flush();
+    const used = group.filter(x => x.end > b.at).map(x => x.lane);
+    let l = 0; while (used.indexOf(l) >= 0) l++;
+    b.lane = l; group.push(b); groupEnd = Math.max(groupEnd, b.end);
+  });
+  if (group.length) flush();
+  return blocks;
 }
 /* next day this task can go to: work tasks skip the weekend */
 function nextDayFor(t) {
