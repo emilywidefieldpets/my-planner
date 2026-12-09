@@ -284,6 +284,7 @@ const ICON_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stro
 const S = {
   data: { today: '', tasks: [], routines: [], calendars: [], groups: [], suggestions: [] },
   sugOff: {}, // suggestion ids you've unticked
+  cu: null, cuErr: '', // ClickUp tasks for Today (null until loaded)
   events: {}, fetched: {}, loadingWeek: {}, workDays: [],
   view: 'plan', mode: 'all', scale: window.innerWidth >= 900 ? 'week' : 'day',
   sel: '', stream: 'NHS/Career', boardStream: '', hideDone: true, closed: {},
@@ -810,9 +811,14 @@ function ordinal(n) { n = parseInt(n, 10); const s = ['th', 'st', 'nd', 'rd'], v
 
 /* ================= render ================= */
 /* ================= TODAY: what needs doing, in a set order ================= */
+const INBOX = { name: 'Inbox', c: '#8F95B5', tint: '#EEF0F6', dark: '#2E3550', work: false };
+const sOfT = (t) => sOf(t.stream) || INBOX;
+const todaySrc = () => S.cu || tasks();
+const inToday = (t) => t.stream ? streamIn(t.stream) : S.mode !== 'work';
 const minsNow = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 /* task order when no time is set: hard deadlines first, then nearest deadline, then oldest */
 function todayRank(a, b) {
+  if ((a.priority || 5) !== (b.priority || 5)) return (a.priority || 5) - (b.priority || 5);
   const hd = (t) => t.hard === 'yes' && isDay(t.deadline) ? t.deadline : '9999';
   const dl = (t) => isDay(t.deadline) ? t.deadline : '9999';
   if (hd(a) !== hd(b)) return hd(a) < hd(b) ? -1 : 1;
@@ -828,7 +834,7 @@ function todayPlan() {
     const s = new Date(e.start), f = new Date(e.end);
     return { kind: 'ev', title: e.title, start: s.getHours() * 60 + s.getMinutes(), end: f.getHours() * 60 + f.getMinutes(), colour: calOf(e.calId).colour };
   }).filter(e => e.end > now).sort((a, b) => a.start - b.start);
-  const due = tasks().filter(t => live(t) && t.stream && streamIn(t.stream) && !waiting(t) && isDay(t.due) && t.due <= t0);
+  const due = todaySrc().filter(t => live(t) && inToday(t) && !waiting(t) && isDay(t.due) && t.due <= t0);
   const timed = due.filter(t => t.due === t0 && tStart(t) >= 0).sort((a, b) => tStart(a) - tStart(b));
   const untimed = due.filter(t => timed.indexOf(t) < 0).sort(todayRank);
   const queue = timed.concat(untimed); // the order you do things in
@@ -838,14 +844,16 @@ function todayPlan() {
 function todayView() {
   const t0 = today(), P = todayPlan();
   const next = P.queue[0], rest = P.queue.slice(1);
-  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl"><button class="hbtn" data-act="addmenu">+ Add</button></div></div>' +
+  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl">' + (S.cu ? '<a class="hbtn" href="https://app.clickup.com" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:inline-flex;align-items:center">Open ClickUp</a>' : '<button class="hbtn" data-act="addmenu">+ Add</button>') + '</div></div>' +
     '<div class="ttl"><h1>' + esc(fmt(t0, { weekday: 'long', day: 'numeric', month: 'long' })) + '</h1></div></header><main class="tday">';
+  if (S.cuErr) h += '<p class="muted" style="margin:0;color:#B42318">Couldn\'t reach ClickUp, so this shows your planner tasks instead. ' + esc(S.cuErr) + '</p>';
+  else if (!S.cu && S.cuLoading) return h + '<p class="muted">Loading ClickUp…</p></main>';
 
   if (P.meeting) {
     h += '<section><p class="tlab">Now</p><div class="tnow" style="background:' + wash(P.meeting.colour, .16) + ';color:#1B2340"><h2>' + esc(P.meeting.title) + '</h2><p>Until ' + hhmm(P.meeting.end) + '</p></div></section>';
   }
   if (next) {
-    const s = sOf(next.stream), st = tStart(next), late = next.due < t0;
+    const s = sOfT(next), st = tStart(next), late = next.due < t0;
     const when = st >= 0 && next.due === t0 ? hhmm(st) + '–' + hhmm(st + tLen(next)) : lenText(next.mins);
     h += '<section><p class="tlab">' + (P.meeting ? 'After that' : 'Now') + '</p><div class="tnow" style="background:' + s.tint + ';color:' + s.dark + '">' +
       '<h2>' + esc(next.title) + '</h2><p>' + esc(when) + (next.group ? ' · ' + esc(next.group) : '') + (late ? ' · carried over' : '') + '</p>' +
@@ -857,9 +865,9 @@ function todayView() {
 
   /* then: fixed meetings and timed tasks by the clock, then everything else in order */
   const rows = P.evs.filter(e => e !== P.meeting).map(e => ({ at: e.start, html: '<span class="tm">' + hhmm(e.start) + '</span><span class="dot" style="background:' + e.colour + '"></span><span class="tev">' + esc(e.title) + '</span>' }))
-    .concat(rest.filter(t => t.due === t0 && tStart(t) >= 0).map(t => ({ at: tStart(t), html: '<span class="tm">' + hhmm(tStart(t)) + '</span><span class="dot" style="background:' + sOf(t.stream).c + '"></span><span>' + esc(t.title) + '</span>' })))
+    .concat(rest.filter(t => t.due === t0 && tStart(t) >= 0).map(t => ({ at: tStart(t), html: '<span class="tm">' + hhmm(tStart(t)) + '</span><span class="dot" style="background:' + sOfT(t).c + '"></span><span>' + esc(t.title) + '</span>' })))
     .sort((a, b) => a.at - b.at)
-    .concat(rest.filter(t => !(t.due === t0 && tStart(t) >= 0)).map(t => ({ html: '<span class="tm"></span><span class="dot" style="background:' + sOf(t.stream).c + '"></span><span>' + esc(t.title) + '</span>' })));
+    .concat(rest.filter(t => !(t.due === t0 && tStart(t) >= 0)).map(t => ({ html: '<span class="tm"></span><span class="dot" style="background:' + sOfT(t).c + '"></span><span>' + esc(t.title) + '</span>' })));
   if (rows.length) {
     const shown = rows.slice(0, 6);
     h += '<section><p class="tlab">Then</p><ul class="tlist">' + shown.map(r => '<li>' + r.html + '</li>').join('') + '</ul>' +
@@ -867,17 +875,19 @@ function todayView() {
   }
 
   /* coming up: deadlines in the next week, one line each */
-  const soon = tasks().filter(t => live(t) && t.stream && streamIn(t.stream) && isDay(t.deadline) && t.deadline > t0 && t.deadline <= addDays(t0, 7))
-    .sort((a, b) => (a.deadline < b.deadline ? -1 : 1)).slice(0, 4);
+  /* (ClickUp has no deadline field, so there it's simply what's due in the next week) */
+  const when = (t) => S.cu ? t.due : t.deadline;
+  const soon = todaySrc().filter(t => live(t) && inToday(t) && isDay(when(t)) && when(t) > t0 && when(t) <= addDays(t0, 7))
+    .sort((a, b) => (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : (a.priority || 5) - (b.priority || 5))).slice(0, 5);
   if (soon.length) {
-    h += '<section><p class="tlab">Coming up</p><p class="tup">' + soon.map(t => esc(fmt(t.deadline, { weekday: 'short' })) + ': ' + esc(t.title)).join('<br>') + '</p></section>';
+    h += '<section><p class="tlab">Coming up</p><p class="tup">' + soon.map(t => esc(fmt(when(t), { weekday: 'short' })) + ': ' + esc(t.title)).join('<br>') + '</p></section>';
   }
   return h + '</main>';
 }
 /* next day this task can go to: work tasks skip the weekend */
 function nextDayFor(t) {
   let d = addDays(today(), 1);
-  if (sOf(t.stream) && sOf(t.stream).work) while ([0, 6].indexOf(parseDay(d).getDay()) >= 0) d = addDays(d, 1);
+  if (sOfT(t).work) while ([0, 6].indexOf(parseDay(d).getDay()) >= 0) d = addDays(d, 1);
   return d;
 }
 
@@ -899,7 +909,8 @@ function render() {
   $('app').innerHTML = (views[S.view] || planView)();
   const n = tasks().filter(t => !t.stream && live(t)).length;
   $('nav-inbox').innerHTML = 'Inbox' + (n ? '<span class="badge">' + n + '</span>' : '');
-  Object.keys(views).forEach(v => { $('nav-' + v).className = S.view === v ? 'on' : ''; });
+  Object.keys(views).forEach(v => { const b = $('nav-' + v); b.className = S.view === v ? 'on' : ''; b.hidden = !!S.cu && v !== 'today'; });
+  if (S.cu && S.view !== 'today') { S.view = 'today'; render(); }
 }
 
 /* ================= editors ================= */
@@ -1091,7 +1102,13 @@ function offerDeviceLink() {
   };
 }
 
+function loadClickUp() {
+  S.cuLoading = true;
+  run('getClickUp', [], list => { S.cu = list || []; S.cuErr = ''; S.cuLoading = false; render(); },
+    err => { S.cuErr = String(err && err.message || err); S.cuLoading = false; render(); });
+}
 function load() {
+  loadClickUp();
   run('getWorkDays', [], list => { S.workDays = list || []; render(); }, () => {});
   run('getData', [], d => { S.data = d; if (!S.sel) S.sel = today(); render(); },
     e => { $('app').innerHTML = '<main><p class="empty">' + esc(e.message || e) + '</p></main>'; });
@@ -1188,8 +1205,18 @@ document.addEventListener('click', e => {
     case 'scale': S.scale = el.dataset.s; remember(); render(); break;
     case 'shift': S.sel = addDays(S.sel, (S.scale === 'day' ? 1 : 7) * Number(el.dataset.n)); render(); break;
     case 'gotoday': S.sel = today(); render(); break;
-    case 'tdone': if (task) patch(id, { status: 'done' }); break;
-    case 'tlater': if (task) {
+    case 'tdone': {
+      const ct = (S.cu || []).find(x => x.id === id);
+      if (ct) {
+        S.cu = S.cu.filter(x => x !== ct); render();
+        run('clickupDone', [id], () => toast('Ticked off in ClickUp'), err => { toast('Couldn\'t tick it off in ClickUp: ' + (err.message || err)); loadClickUp(); });
+      } else if (task) patch(id, { status: 'done' });
+    } break;
+    case 'tlater': if ((S.cu || []).some(x => x.id === id)) {
+      const ct = S.cu.find(x => x.id === id), d = nextDayFor(ct);
+      ct.due = d; ct.time = ''; ct.notbefore = ''; render();
+      run('clickupMove', [id, d], () => toast('Moved to ' + fmt(d, { weekday: 'long' }) + ' in ClickUp'), err => { toast('Couldn\'t move it in ClickUp: ' + (err.message || err)); loadClickUp(); });
+    } else if (task) {
       const d = nextDayFor(task), chk = planCheck(task, d);
       if (chk.block) { toast(chk.msg + ', so it stays today'); break; }
       patch(id, { due: d, time: '' }, 'Move ' + short(task) + ' to ' + fmt(d, { weekday: 'short' }));
