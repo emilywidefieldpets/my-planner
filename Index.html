@@ -825,6 +825,8 @@ function ordinal(n) { n = parseInt(n, 10); const s = ['th', 'st', 'nd', 'rd'], v
 
 /* ================= render ================= */
 /* ================= TODAY: what needs doing, in a set order ================= */
+/* opens your ClickUp workspace in a new tab, where Brain is (ClickUp doesn't let other apps talk to Brain directly) */
+const BRAIN_URL = 'https://app.clickup.com/90122015739/home';
 const INBOX = { name: 'Inbox', c: '#8F95B5', tint: '#EEF0F6', dark: '#2E3550', work: false };
 const sOfT = (t) => sOf(t.stream) || INBOX;
 const todaySrc = () => tasks();
@@ -860,7 +862,7 @@ function todayPlan() {
 function todayView() {
   const t0 = today(), P = todayPlan();
   const next = P.queue[0], rest = P.queue.slice(1);
-  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl">' + '<button class="hbtn" data-act="addmenu">+ Add</button>' + '</div></div>' +
+  let h = '<header><div class="top">' + modeSwitch() + '<div class="ctl"><a class="hbtn" href="' + BRAIN_URL + '" target="_blank" rel="noopener" style="text-decoration:none;color:inherit;display:inline-flex;align-items:center">Ask Brain</a>' + '<button class="hbtn" data-act="addmenu">+ Add</button>' + '</div></div>' +
     '<div class="ttl"><h1>' + esc(fmt(t0, { weekday: 'long', day: 'numeric', month: 'long' })) + '</h1></div></header><main class="tday">';
 
   if (P.meeting) {
