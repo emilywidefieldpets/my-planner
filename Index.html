@@ -251,6 +251,8 @@
   .dbk.cur { box-shadow: 0 0 0 2px #1B2340; }
   .dnow { position: absolute; left: 44px; right: 0; border-top: 2px solid #E5484D; z-index: 2; }
   .dnow::before { content: ''; position: absolute; left: -5px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #E5484D; }
+  .dbk.drag { z-index: 5; opacity: .92; box-shadow: 0 6px 18px rgba(27,35,64,.25); cursor: grabbing; }
+  .dbk[data-id] { touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 </style>
 </head>
 <body>
@@ -894,7 +896,7 @@ function todayView() {
     });
     const nowY = (minsNow() - G.from) * ppm;
     if (nowY >= 0) g += '<div class="dnow" style="top:' + nowY + 'px"></div>';
-    h += '<section><p class="tlab">Your day</p><div class="dgrid" style="height:' + ((G.to - G.from) * ppm + 8) + 'px">' + g + '</div></section>';
+    h += '<section><p class="tlab">Your day</p><div class="dgrid" data-from="' + G.from + '" data-ppm="' + ppm + '" style="height:' + ((G.to - G.from) * ppm + 8) + 'px">' + g + '</div></section>';
   }
   if (G.left.length) {
     h += '<section><p class="tlab">Didn\'t fit today</p><ul class="tlist">' + G.left.map(t =>
@@ -1112,6 +1114,59 @@ function submitEvent(form) {
 function closeEditor() { $('modal').innerHTML = ''; }
 
 /* ================= data ================= */
+/* ================= Today: drag a task block to a new time ================= */
+// Mouse: just drag. Touch: press and hold for a moment, then drag (so the page still scrolls normally).
+(function () {
+  let D = null;
+  const snap = (m) => Math.round(m / 15) * 15;
+  function label(m, len) { return hhmm(m) + '–' + hhmm(m + len); }
+  function start(ev) {
+    D.on = true; D.el.classList.add('drag');
+    try { D.el.setPointerCapture(D.pid); } catch (e) {}
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+  }
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.dbk[data-id]');
+    if (!el || e.button > 0) return;
+    const grid = el.closest('.dgrid'), task = tasks().find(t => t.id === el.dataset.id);
+    if (!grid || !task) return;
+    D = { el, grid, task, pid: e.pointerId, y0: e.clientY, top0: parseFloat(el.style.top), on: false,
+      from: +grid.dataset.from, ppm: +grid.dataset.ppm, len: tLen(task), small: el.querySelector('small') };
+    if (e.pointerType === 'touch') D.timer = setTimeout(() => { if (D) start(); }, 350);
+  });
+  document.addEventListener('pointermove', e => {
+    if (!D || e.pointerId !== D.pid) return;
+    const dy = e.clientY - D.y0;
+    if (!D.on) {
+      if (e.pointerType === 'touch') { if (Math.abs(dy) > 8) { clearTimeout(D.timer); D = null; } return; } // a scroll, not a drag
+      if (Math.abs(dy) < 5) return;
+      start();
+    }
+    const m = Math.max(snap(D.from + (D.top0 + dy) / D.ppm), 0);
+    D.el.style.top = ((m - D.from) * D.ppm) + 'px';
+    D.m = m;
+    if (D.small) D.small.textContent = label(m, D.len);
+  });
+  // stop the page scrolling while a touch drag is under way
+  document.addEventListener('touchmove', e => { if (D && D.on) e.preventDefault(); }, { passive: false });
+  function end(e) {
+    if (!D || (e && e.pointerId !== D.pid)) return;
+    clearTimeout(D.timer);
+    const d = D; D = null;
+    if (!d.on) return;
+    S.justDragged = Date.now();
+    d.el.classList.remove('drag');
+    if (d.m == null) { render(); return; }
+    const t0 = today(), chk = planCheck(d.task, t0);
+    if (chk.block) { toast(chk.msg); render(); return; }
+    patch(d.task.id, { due: t0, time: hhmm(d.m), mins: String(d.len) }, 'Move ' + short(d.task) + ' to ' + hhmm(d.m));
+  }
+  document.addEventListener('pointerup', end);
+  document.addEventListener('pointercancel', e => { if (D && !D.on) { clearTimeout(D.timer); D = null; } else end(e); });
+  // a drag shouldn't also open the task
+  document.addEventListener('click', e => { if (S.justDragged && Date.now() - S.justDragged < 400 && e.target.closest('.dbk')) { e.stopPropagation(); e.preventDefault(); } }, true);
+})();
+
 /* ================= server calls (all go through the PIN check) ================= */
 const PLANNER_URL = 'https://script.google.com/a/macros/powerthrunutrition.co.uk/s/AKfycbxRKCOAkwODEQINq0OpEmPCU3Fu60g6LgnMrVXqItAWusPjv3uciifX3YNK_iUe2BMt/exec';
 let PIN = ''; try { PIN = localStorage.getItem('planner.pin') || ''; } catch (e) {}
