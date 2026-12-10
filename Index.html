@@ -845,7 +845,7 @@ function todayRank(a, b) {
 }
 function todayPlan() {
   const t0 = today(), now = minsNow();
-  ensureWeek(mondayOf(t0));
+  ensureWeek(mondayOf(t0)); ensureWeek(addDays(mondayOf(t0), 7)); // next week too, for "Not today"
   const evs = eventsOn(t0).filter(e => !e.allDay && !isOff(e) && calOf(e.calId).mode !== 'Info').map(e => {
     const s = new Date(e.start), f = new Date(e.end);
     return { kind: 'ev', title: e.title, start: s.getHours() * 60 + s.getMinutes(), end: f.getHours() * 60 + f.getMinutes(), colour: calOf(e.calId).colour };
@@ -966,7 +966,10 @@ function laneOut(blocks) {
 /* next day this task can go to: work tasks skip the weekend */
 function nextDayFor(t) {
   let d = addDays(today(), 1);
-  if (sOfT(t).work) while ([0, 6].indexOf(parseDay(d).getDay()) >= 0) d = addDays(d, 1);
+  if (!sOfT(t).work) return d;
+  // work tasks skip weekends and any day your work calendar marks out of office all day (e.g. your day off)
+  const offAllDay = (day) => offWindows(day).some(w => w[0] === 0 && w[1] >= 1439);
+  for (let i = 0; i < 14 && ([0, 6].indexOf(parseDay(d).getDay()) >= 0 || offAllDay(d)); i++) d = addDays(d, 1);
   return d;
 }
 
