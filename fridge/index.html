@@ -649,7 +649,9 @@
       .then(r => r.json())
       .then(res => {
         if (res.ok) { closeEvent(); load(); return; }
-        msg.textContent = res.error === 'no-title' ? 'Give it a name first.' : 'Couldn\u2019t save that. Try again.';
+        const why = { 'no-title': 'Give it a name first.', 'no-event': 'Couldn\u2019t find that event – it may have changed. Close and try again.',
+          'not-editable': 'That calendar can\u2019t be changed from the fridge.', 'bad-key': 'The secret word doesn\u2019t match.' };
+        msg.textContent = why[res.error] || (res.error ? 'Couldn\u2019t save: ' + res.error : 'Couldn\u2019t save – the feed may need its new version deploying.');
       })
       .catch(() => { msg.textContent = 'Couldn\u2019t reach the calendar.'; });
   }
