@@ -62,7 +62,13 @@
   .col .now { position: absolute; left: 0; right: 0; height: 0; border-top: .12rem solid #FF7A6B; z-index: 2; }
   .blk { position: absolute; border-radius: .35rem; padding: .15rem .3rem; font-size: .72rem; line-height: 1.2; overflow: hidden; color: #F2F3F5; }
   .blk .t { font-weight: 700; }
-  .chores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+  .duo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+  .aplan { display: flex; flex-direction: column; gap: .35rem; font-size: .9rem; line-height: 1.3; }
+  .aplan .m { display: grid; grid-template-columns: 5.2rem 1fr; gap: .6rem; }
+  .aplan .mn { color: #C7B8F0; font-weight: 600; min-width: 0; overflow-wrap: break-word; }
+  .aplan .now .mn, .aplan .now .mi2 { color: #FFFFFF; }
+  .aplan .mi2 { color: #D9D3EA; }
+  .chores { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
   .chore { display: flex; align-items: center; gap: .8rem; min-height: 2.8rem; padding: .5rem .8rem; border: 0; border-radius: .7rem;
            background: #1F3A3E; color: #F2F3F5; font-size: 1.1rem; text-align: left; }
   .chore .box { width: 1.5rem; height: 1.5rem; border-radius: .45rem; border: .14rem solid #4FBFB5; flex: none;
@@ -149,7 +155,8 @@
     <div class="legend" id="legend"></div>
   </section>
 
-  <section class="card" style="background:#142A2D">
+  <div class="duo">
+  <section class="card" style="background:#142A2D;min-width:0">
     <div class="title">
       <span class="ico" style="background:#237A74"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
       <h2>Chores</h2>
@@ -157,6 +164,14 @@
     </div>
     <div class="chores" id="chores"><div class="soon">Loading…</div></div>
   </section>
+  <section class="card" style="background:#241E3A;min-width:0">
+    <div class="title">
+      <span class="ico" style="background:#6A4FB3"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-1.7 0-3 2-3 5s1.3 4 3 4v9"/></svg></span>
+      <h2>Archie today</h2>
+    </div>
+    <div class="aplan" id="aplan"><div class="soon">Loading…</div></div>
+  </section>
+  </div>
 
 </div>
 <div class="err" id="err"></div>
@@ -498,10 +513,31 @@
   }
   function closeMusic() { document.getElementById('mov').classList.remove('on'); clearInterval(MUSIC_TIMER); }
 
+  // Archie's plan for today: one line per meal, short food names
+  function shortName(it) {
+    const n = ingName(it);
+    return it.name ? n : n.split(',')[0];
+  }
+  function itemText(it) {
+    const n = shortName(it);
+    if (/^(g|ml)$/i.test(it.unit || '') && it.qty) return Math.round(it.qty) + it.unit + ' ' + n.toLowerCase();
+    if (it.qty && it.qty !== 1) return (Math.round(it.qty * 10) / 10) + ' × ' + n;
+    return n;
+  }
+  function renderArchie(d) {
+    const el = document.getElementById('aplan');
+    if (!el) return;
+    const plan = d && d.plan;
+    if (!plan || !plan.length) { el.innerHTML = '<div class="soon">No plan for today.</div>'; return; }
+    el.innerHTML = plan.filter(m => m.items && m.items.length).map(m =>
+      '<div class="m"><span class="mn">' + esc(m.name).replace(/\//g, '/\u200b') + '</span><span class="mi2">' + esc(m.items.map(itemText).join(', ')) + '</span></div>').join('');
+  }
+
   function render(data) {
     // Stock is hidden on the fridge for now
     if (!Object.keys(PENDING).length) { CHORES = data.chores === undefined ? null : data.chores; renderChores(); }
     DAYS = data.days || [];
+    renderArchie(DAYS[0]);
     document.getElementById('err').textContent = '';
     document.getElementById('date').textContent = data.today;
     const w = data.weather;
